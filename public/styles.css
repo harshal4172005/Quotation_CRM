@@ -131,6 +131,17 @@ table { border-collapse: collapse; width: 100%; }
 .dashboard { display: grid; gap: 16px; max-width: 1050px; }
 .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .stack { display: grid; gap: 12px; }
+.rate-workbook { max-width: 1320px; }
+.sheet-scroll { max-height: 55dvh; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
+.rate-sheet { min-width: 800px; }
+.rate-sheet th { text-align: left; background: var(--raised); font-size: .78rem; }
+.rate-sheet thead th { position: sticky; top: 0; z-index: 1; }
+.rate-sheet th, .rate-sheet td { border: 1px solid var(--line); padding: 5px; }
+.rate-sheet td:nth-child(3) { min-width: 180px; }
+.rate-sheet td:nth-child(5), .rate-sheet td:nth-child(6) { min-width: 100px; }
+.rate-sheet input { background: transparent; border-color: transparent; padding: 6px; border-radius: 4px; }
+.rate-sheet input:focus { background: #101223; }
+.source-sheet td { min-width: 110px; max-width: 360px; font-size: .82rem; overflow-wrap: anywhere; }
 dialog { color: inherit; background: var(--surface); border: 1px solid #5a4a7e; border-radius: 14px; max-width: min(570px,calc(100vw - 28px)); width: 100%; max-height: 88dvh; padding: 19px; overflow: auto; }
 dialog::backdrop { background: #05050bc2; }
 .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
