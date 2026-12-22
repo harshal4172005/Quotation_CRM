@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {createApp} from '../src/server.js';
 import {digest} from '../src/store.js';
 import {applyPatch, blankQuote, totals} from '../src/quote.js';
+import {readSheet} from 'read-excel-file/node';
 
 test('money uses integer paise with line and GST rounding', () => {
   const data = applyPatch(blankQuote(), {gst: 18, items: [{description: 'Sensor', quantity: 5, rate: 18500}]});
@@ -73,6 +74,41 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal((await call('/admin/access/' + grant.id, {decision: 'revoke'}, admin.cookie)).status, 200);
     assert.equal((await call(quote + '/pdf', undefined, employee.cookie)).status, 403);
     assert.ok((await call('/activity', undefined, admin.cookie)).body.some(row => row.event === 'Quotation PDF download denied' && row.attention));
+
+    const library = '/admin/rate-workbook';
+    assert.equal((await call(library, undefined, employee.cookie)).status, 403);
+    const rates = [{code: 'S-100', description: 'Industrial sensor', unit: 'piece', area: 'Surat', project: 'Automation', rate: '18,500'}];
+    const saved = await call(library, {rows: rates, revision: 0}, admin.cookie, 'PUT');
+    assert.equal(saved.status, 200);
+    assert.deepEqual((await call('/rates', undefined, employee.cookie)).body.rows, []);
+    assert.equal((await call(library, {rows: [], revision: 0}, admin.cookie, 'PUT')).status, 409);
+    const exported = await call(library + '/export', undefined, admin.cookie);
+    assert.equal(exported.status, 200);
+    assert.equal((await readSheet(exported.body))[1][5], 18500);
+
+    const upload = await fetch(root + '/api' + library + '/sources?name=Company%20Rates.xlsx', {
+      method: 'POST', headers: {origin, cookie: admin.cookie, 'Content-Type': 'application/octet-stream'}, body: exported.body,
+    });
+    assert.equal(upload.status, 201);
+    const {sources} = await upload.json();
+    const sourcePath = library + '/sources/' + sources[0].id;
+    assert.deepEqual((await call(sourcePath, undefined, admin.cookie)).body, exported.body);
+    assert.equal((await call(sourcePath, undefined, employee.cookie)).status, 403);
+    const importPath = sourcePath + '/sheet?' + new URLSearchParams({name: sources[0].sheets[0].name, mode: 'import'});
+    assert.deepEqual((await call(importPath, undefined, admin.cookie)).body.rows, [{...rates[0], rate: 18500}]);
+
+    const publication = await call(library + '/publish', {revision: saved.body.revision, enabled: true}, admin.cookie);
+    assert.equal(publication.status, 200);
+    const published = (await call('/rates?q=Surat', undefined, employee.cookie)).body;
+    assert.equal(published.rows[0].rate, 18500);
+    const second = (await call('/quotes', {}, employee.cookie)).body;
+    const selection = {code: 'S-100', version: published.version, quantity: 5, revision: second.revision};
+    const added = await call('/quotes/' + second.id + '/rate', selection, employee.cookie);
+    assert.equal(added.status, 200);
+    assert.equal(added.body.totals.subtotal, 9250000);
+    assert.equal((await call(library + '/publish', {revision: publication.body.revision, enabled: false}, admin.cookie)).status, 200);
+    assert.equal((await call('/quotes/' + second.id + '/rate', selection, employee.cookie)).status, 409);
+    assert.equal((await call('/quotes/' + second.id, undefined, employee.cookie)).body.data.items[0].rate, 18500);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

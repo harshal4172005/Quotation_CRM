@@ -46,6 +46,16 @@ export function openStore(directory) {
       reason TEXT NOT NULL, note TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS access_permission ON access(quote_id, user_id, kind, status, expires);
+    CREATE TABLE IF NOT EXISTS rate_workbook (
+      id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL DEFAULT 0,
+      draft_rows TEXT NOT NULL DEFAULT '[]', published_rows TEXT NOT NULL DEFAULT '[]',
+      published_version INTEGER NOT NULL DEFAULT 0, updated TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    INSERT OR IGNORE INTO rate_workbook (id) VALUES (1);
+    CREATE TABLE IF NOT EXISTS rate_sources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sheets TEXT NOT NULL,
+      document BLOB NOT NULL, uploaded TEXT DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS activity (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL REFERENCES users(id), quote_id TEXT REFERENCES quotes(id),
       event TEXT NOT NULL, detail TEXT NOT NULL, attention INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP
