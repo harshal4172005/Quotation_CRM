@@ -235,16 +235,16 @@ async function createQuote(source) {
 
 async function send(message) {
   if (state.busy) return;
-  if (!state.quote) await createQuote();
   state.busy = true;
-  const form = document.querySelector('#compose');
-  if (form) {
-    form.querySelector('textarea').value = message;
-    form.querySelector('button.primary').disabled = true;
-    form.querySelector('button.primary').textContent = 'Working…';
-  }
-  const quote = state.quote;
   try {
+    if (!state.quote) await createQuote();
+    const form = document.querySelector('#compose');
+    if (form) {
+      form.querySelector('textarea').value = message;
+      form.querySelector('button.primary').disabled = true;
+      form.querySelector('button.primary').textContent = 'Working…';
+    }
+    const quote = state.quote;
     const updated = await api('/quotes/' + quote.id + '/chat', {method: 'POST', data: {message, revision: quote.revision}});
     if (state.quote?.id === quote.id) state.quote = updated;
     await refresh();
@@ -512,4 +512,3 @@ setInterval(async () => {
   }
 }, 20_000);
 start();
-

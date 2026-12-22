@@ -2,7 +2,7 @@ import express from 'express';
 import {rateLimit} from 'express-rate-limit';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
-import {readFileSync} from 'node:fs';
+import {readFileSync, realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {applyPatch, blankQuote, missing, totals} from './quote.js';
 import {openStore, digest, token, passwordHash, passwordMatches} from './store.js';
@@ -358,9 +358,8 @@ export function createApp(env = process.env) {
   return {app, db: store.db};
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const {app} = createApp();
   const port = Number(process.env.PORT || 8181);
   app.listen(port, '127.0.0.1', () => console.log('P3Q Operations listening on loopback port ' + port));
 }
-

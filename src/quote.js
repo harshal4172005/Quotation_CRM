@@ -92,4 +92,3 @@ export function localExtraction(message, current) {
   }
   return patch;
 }
-
