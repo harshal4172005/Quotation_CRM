@@ -8,6 +8,7 @@ import {applyPatch, blankQuote, missing, totals} from './quote.js';
 import {openStore, digest, token, passwordHash, passwordMatches} from './store.js';
 import {extract} from './assistant.js';
 import {makePdf, readWorkbook} from './documents.js';
+import {rateWorkbook} from './rate-workbook.js';
 
 const accessKinds = ['pdf', 'screenshot', 'recording'];
 const routes = ['/', '/login', '/admin/login'];
@@ -44,6 +45,7 @@ function viewQuote(row) {
 export function createApp(env = process.env) {
   const directory = resolve(env.DATA_DIR || './data');
   const store = openStore(directory);
+  const rates = rateWorkbook(store);
   const {get, run, all, activity, transaction} = store;
   const origin = new URL(env.PUBLIC_ORIGIN || 'http://127.0.0.1:8181');
   const secure = origin.protocol === 'https:';
@@ -67,7 +69,7 @@ export function createApp(env = process.env) {
     }
     next();
   });
-  app.use(express.json({limit: '125kb'}));
+  app.use(express.json({limit: '250kb'}));
   app.use(express.static(publicDir, {index: false}));
   app.get(routes, (_, res) => res.sendFile('index.html', {root: publicDir}));
   app.get('/api/health', (_, res) => res.json({status: get('SELECT 1 AS up').up ? 'ok' : 'unavailable'}));
@@ -179,6 +181,27 @@ export function createApp(env = process.env) {
   });
 
   app.get('/api/quotes/:id', (req, res) => res.json(viewQuote(quoteFor(req))));
+  app.get('/api/rates', (req, res) => res.json(rates.published(req.query.q)));
+
+  app.post('/api/quotes/:id/rate', (req, res) => {
+    const row = quoteFor(req);
+    canEdit(row, req.user);
+    const {code, version, quantity, revision} = req.body;
+    const published = rates.published();
+    validate(version === published.version, 'Published rates changed. Open the rate picker again.', 409);
+    const rate = published.rows.find(item => item.code === code);
+    validate(rate, 'This rate is no longer available.', 404);
+    const current = JSON.parse(row.data);
+    const label = rate.description + ' / ' + rate.unit;
+    const data = applyPatch(current, {items: [...current.items, {description: label.length <= 240 ? label : rate.description, quantity, rate: rate.rate}]});
+    const messages = [...JSON.parse(row.messages), {role: 'assistant', text: 'Added ' + rate.code + ' from the published rate workbook (version ' + version + ').'}];
+    transaction(() => {
+      saveQuote(row, data, messages, revision);
+      activity(req.user, row.id, 'Published rate added to quotation', rate.code + ' · Version ' + version);
+    });
+    res.json(viewQuote(quoteFor(req)));
+  });
+
   app.patch('/api/quotes/:id', (req, res) => {
     const row = quoteFor(req);
     canEdit(row, req.user);
@@ -278,6 +301,22 @@ export function createApp(env = process.env) {
     validate(req.user.role === 'admin', 'Administrator access required.', 403);
     next();
   });
+
+  app.get('/api/admin/rate-workbook', (_, res) => res.json(rates.adminView()));
+  app.put('/api/admin/rate-workbook', (req, res) =>
+    res.json(rates.save(req.body.rows, req.body.revision, req.user)));
+  app.post('/api/admin/rate-workbook/publish', (req, res) =>
+    res.json(rates.publish(req.body.revision, req.body.enabled, req.user)));
+  app.post('/api/admin/rate-workbook/sources', express.raw({type: 'application/octet-stream', limit: '1mb'}), async (req, res) =>
+    res.status(201).json(await rates.upload(req.body, req.query.name, req.user)));
+  app.get('/api/admin/rate-workbook/sources/:id', (req, res) => {
+    const source = rates.source(req.params.id);
+    res.attachment(source.name).type(rates.contentType).send(source.bytes);
+  });
+  app.get('/api/admin/rate-workbook/sources/:id/sheet', async (req, res) =>
+    res.json(await rates.sheet(req.params.id, req.query.name, req.query.mode === 'import')));
+  app.get('/api/admin/rate-workbook/export', async (_, res) =>
+    res.attachment('P3Q Quotation Rates.xlsx').type(rates.contentType).send(await rates.exportXlsx()));
 
   app.get('/api/admin/reviews', (_, res) =>
     res.json(all("SELECT quotes.id, number, users.name, json_extract(data, '$.client') AS client FROM quotes JOIN users ON users.id = owner WHERE status = 'In review' ORDER BY updated")));
