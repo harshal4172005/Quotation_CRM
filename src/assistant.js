@@ -34,12 +34,17 @@ export async function extract(message, current, env = process.env) {
     const provider = providers[name];
     if (!provider || !env[provider.model] || !env[provider.credential]) continue;
     try {
+      const groqOptions = name === 'groq' ? {
+        response_format: {type: 'json_object'},
+        ...(env[provider.model].startsWith('openai/gpt-oss-') ? {reasoning_effort: 'low'} : {}),
+        max_completion_tokens: 4096,
+      } : {max_tokens: 2048};
       const response = await fetch(provider.endpoint, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + env[provider.credential]},
         signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
-          model: env[provider.model], temperature: 0, max_tokens: 2048,
+          model: env[provider.model], temperature: 0, ...groqOptions,
           messages: [
             {role: 'system', content: instructions},
             {role: 'user', content: JSON.stringify({current, message})},
