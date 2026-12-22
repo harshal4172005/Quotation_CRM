@@ -1,6 +1,9 @@
+import {maxRateRows, rateFields} from './rate-fields.js';
+
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
 const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: []};
+const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null};
 const names = {pdf: 'PDF download', screenshot: 'Screenshot permission', recording: 'Recording permission'};
 const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
 const termLabels = {delivery: 'Delivery', validity: 'Validity', payment: 'Payment', notes: 'Notes'};
@@ -67,8 +70,8 @@ function render() {
   const {user} = state;
   const admin = user.role === 'admin';
   const pending = state.access.filter(row => row.status === 'Pending').length;
-  const titles = {quotes: 'Quotation Workspace', permissions: 'Permissions', activity: 'Activity log', admin: 'Administration'};
-  const subtitles = {quotes: 'Build, review, and approve quotations with the company assistant.', permissions: 'Review access requests and current grants.', activity: 'Quotation, account, and access events.', admin: 'Review quotations and manage employee accounts.'};
+  const titles = {quotes: 'Quotation Workspace', permissions: 'Permissions', activity: 'Activity log', admin: 'Administration', workbook: 'Rate workbook'};
+  const subtitles = {quotes: 'Build, review, and approve quotations with the company assistant.', permissions: 'Review access requests and current grants.', activity: 'Quotation, account, and access events.', admin: 'Review quotations and manage employee accounts.', workbook: 'Manage the Excel rates available to quotation staff.'};
   app.innerHTML = '<div class="shell" data-menu="' + (state.menu ? 'open' : 'closed') + '"><aside class="sidebar">' + brand() +
     '<nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
     navItem('activity', '↝', 'Activity log') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav>' +
@@ -77,7 +80,7 @@ function render() {
     '<main class="main"><header class="topbar"><div class="heading"><button class="mobile-menu quiet icon-button" data-action="menu" aria-label="Toggle menu">☰</button>' +
     '<span class="heading-icon" aria-hidden="true">▤</span><div><h1>' + titles[state.view] + '</h1><p>' + subtitles[state.view] +
     '</p></div></div>' + (state.view === 'quotes' ? '<span class="watermark-badge">● &nbsp; Watermarked previews</span>' : '') + '</header>' +
-    (state.view === 'quotes' ? workspace() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : administration()) +
+    (state.view === 'quotes' ? workspace() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : state.view === 'workbook' ? rateWorkbookPage() : administration()) +
     '</main></div><dialog id="dialog"></dialog>';
   const thread = document.querySelector('.thread');
   if (thread) thread.scrollTop = thread.scrollHeight;
@@ -130,6 +133,7 @@ function thread(quote) {
     (quote && editable(quote) && quote.missing.length ? '<ul class="checklist" aria-label="Missing details">' + quote.missing.map(item => '<li>○ ' + escape(item) + '</li>').join('') + '</ul>' : '') +
     '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Describe the quotation or ask for a change…" required></textarea>' +
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
+    '<button type="button" data-action="rate-picker">Published rates</button>' +
     (window.SpeechRecognition || window.webkitSpeechRecognition ? '<button type="button" data-action="mic" aria-label="Dictate a message">◉ Dictate</button>' : '') +
     '<button class="primary push" ' + (state.busy ? 'disabled' : '') + '>' + (state.busy ? 'Working…' : 'Send ↗') + '</button></div></form>' :
     '<p class="empty panel-body">The quotation is ' + escape(quote.status.toLowerCase()) + '.</p>') + '</section>';
@@ -204,10 +208,91 @@ function administration() {
   const users = state.users.map(user => '<div class="list-row"><div><strong>' + escape(user.name) + '</strong><p class="muted">' + escape(user.email) +
     ' · ' + (user.role === 'admin' ? 'Administrator' : !user.active ? 'Disabled' : user.activated ? 'Employee' : 'Invitation pending') + '</p></div>' +
     (user.role === 'employee' ? '<button data-user="' + user.id + '" data-active="' + !user.active + '">' + (user.active ? 'Disable' : 'Enable') + '</button>' : '') + '</div>').join('');
-  return '<div class="dashboard">' + panel('Quotations awaiting review', '<div class="rows">' + (reviews || '<p class="empty">No quotations are awaiting review.</p>') +
+  return '<div class="dashboard">' + panel('Rate workbook', '<p class="muted small">Upload an Excel workbook or maintain a rate sheet in the workspace.</p>',
+    '<button class="primary" data-action="open-workbook">Manage workbook</button>') +
+    panel('Quotations awaiting review', '<div class="rows">' + (reviews || '<p class="empty">No quotations are awaiting review.</p>') +
     '</div>') + '<div class="admin-grid">' + panel('Employees and administrators', '<div class="rows">' + users + '</div>') +
     panel('Invite employee', '<form id="invite-form" class="stack"><label>Full name<input name="name" maxlength="100" required></label>' +
       '<label>Work email<input type="email" name="email" maxlength="254" required></label><button class="primary">Create invitation</button></form>') + '</div></div>';
+}
+
+function rateWorkbookPage() {
+  const {data, source, sheet, preview, dirty} = workbook;
+  const label = data.publishedCount ? data.publishedCount + ' published rows · Version ' + data.publishedVersion : 'No published rates';
+  const rowHtml = data.rows.map((row, index) => '<tr><th scope="row">' + (index + 1) + '</th>' + rateFields.map(field =>
+    '<td><input data-rate-row="' + index + '" data-field="' + field.key + '" aria-label="' + field.label + ', row ' + (index + 1) + '" value="' +
+    escape(row[field.key]) + '" ' + (field.key === 'rate' ? 'type="number" min="0" max="1000000" step=".01"' : 'maxlength="' + field.limit + '"') + '></td>'
+  ).join('') + '<td><button data-rate-remove="' + index + '" aria-label="Remove rate row ' + (index + 1) + '">×</button></td></tr>').join('');
+  const editor = '<div class="stack"><p class="muted small">Enter rates in INR. Use a unique code for each row. You can paste cells from Excel into the grid.</p>' +
+    '<div class="sheet-scroll"><table class="rate-sheet"><thead><tr><th scope="col">#</th>' + rateFields.map(field => '<th scope="col">' + field.label + '</th>').join('') +
+    '<th scope="col">Remove</th></tr></thead><tbody>' + (rowHtml || '<tr><td colspan="8">Add a row to create a rate sheet here, or import a worksheet below.</td></tr>') +
+    '</tbody></table></div><div class="controls"><button data-action="rate-add">＋ Add row</button><button class="primary" data-action="rate-save">Save draft</button>' +
+    '<a href="/api/admin/rate-workbook/export">Download saved draft (.xlsx)</a><span class="small muted push" id="rate-dirty">' + (dirty ? 'Unsaved changes' : 'Draft saved') +
+    '</span></div><div class="controls"><button class="primary" data-action="rate-publish">Publish saved rates</button>' +
+    (data.publishedCount ? '<button class="quiet" data-action="rate-unpublish">Unpublish rates</button>' : '') + '</div></div>';
+  const details = source ? '<div class="controls"><label>Worksheet<select id="rate-sheet-select">' + source.sheets.map(tab =>
+    '<option value="' + escape(tab.name) + '"' + (tab.name === sheet ? ' selected' : '') + '>' + escape(tab.name) + '</option>').join('') +
+    '</select></label><button data-action="rate-preview">Preview worksheet</button><button data-action="rate-import">Load into rate draft</button>' +
+    '<a href="/api/admin/rate-workbook/sources/' + source.id + '">Download original workbook</a></div>' : '';
+  const sourcePreview = preview ? '<p class="small muted">Previewing ' + preview.rows.length + ' of ' + preview.total + ' worksheet rows.</p>' +
+    '<div class="sheet-scroll"><table class="rate-sheet source-sheet"><tbody>' + preview.rows.map(row => '<tr>' +
+    row.map(cell => '<td>' + escape(cell) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '';
+  const library = '<div class="stack"><p class="muted small">Original .xlsx files stay in this library. Download an original to use formulas, formatting, charts, and other Excel features, then upload the updated file.</p>' +
+    '<div class="controls"><button data-action="rate-upload">Upload .xlsx workbook</button><input id="rate-upload-file" type="file" accept=".xlsx" hidden></div>' +
+    (data.sources.length ? '<label>Stored workbook<select id="rate-source-select">' + data.sources.map(item => '<option value="' + item.id + '"' +
+      (item.id === source?.id ? ' selected' : '') + '>' + escape(item.name) + ' · ' + date(item.uploaded) + '</option>').join('') + '</select></label>' : '') +
+    details + sourcePreview + '</div>';
+  return '<div class="dashboard rate-workbook">' + panel('Quotation rates', editor, '<span class="small muted">' + escape(label) + '</span>') +
+    panel('Excel workbook library', library) + '</div>';
+}
+
+function updateRateWorkbook(data, sourceId = workbook.source?.id) {
+  workbook.data = data;
+  workbook.dirty = false;
+  workbook.source = data.sources.find(item => item.id === sourceId) || data.sources[0] || null;
+  workbook.sheet = workbook.source?.sheets[0]?.name || '';
+  workbook.preview = null;
+}
+
+function markRateDirty() {
+  workbook.dirty = true;
+  const message = document.querySelector('#rate-dirty');
+  if (message) message.textContent = 'Unsaved changes';
+}
+
+async function ratePicker() {
+  const catalog = await api('/rates');
+  const form = modal('Published rates', '<label>Search by code, item, area, or project type<input id="published-rate-search" type="search"></label>' +
+    '<label>Rate<select name="code" required></select></label><label>Quantity<input name="quantity" type="number" min=".001" max="10000" step=".001" value="1" required></label>' +
+    '<p id="published-rate-summary" class="small muted"></p>', 'Add to quotation');
+  const select = form.elements.code;
+  const summary = form.querySelector('#published-rate-summary');
+  const add = form.querySelector('button.primary');
+  function filter() {
+    const term = form.querySelector('#published-rate-search').value.trim().toLowerCase();
+    const matches = catalog.rows.filter(row => [row.code, row.description, row.unit, row.area, row.project].some(value => value.toLowerCase().includes(term)));
+    select.innerHTML = matches.map(row => '<option value="' + escape(row.code) + '">' + escape([row.code, row.description, row.area, row.project].filter(Boolean).join(' · ')) + '</option>').join('');
+    add.disabled = !matches.length;
+    showRate();
+  }
+  function showRate() {
+    const row = catalog.rows.find(item => item.code === select.value);
+    summary.textContent = row ? money.format(row.rate) + ' per ' + row.unit + ' · Published version ' + catalog.version :
+      catalog.rows.length ? 'No matching rates.' : 'The administrator has not published a rate workbook yet.';
+  }
+  form.querySelector('#published-rate-search').addEventListener('input', filter);
+  select.addEventListener('change', showRate);
+  filter();
+  form.handleSubmit = async values => {
+    if (!state.quote) await createQuote();
+    const quote = state.quote;
+    state.quote = await api('/quotes/' + quote.id + '/rate', {method: 'POST', data: {
+      code: values.code, quantity: values.quantity, version: catalog.version, revision: quote.revision,
+    }});
+    await refresh();
+    render();
+    toast('Published rate added to the quotation.');
+  };
 }
 
 async function refresh() {
@@ -304,6 +389,8 @@ async function review(statusValue, note = '') {
 async function click(button) {
   const {action, view, pane, quote, suggestion, request, access, decision, user, active} = button.dataset;
   if (view) {
+    if (state.view === 'workbook' && workbook.dirty && !confirm('Leave the rate workbook without saving your changes?')) return;
+    if (state.view === 'workbook') workbook.dirty = false;
     Object.assign(state, {view, menu: false});
     await refresh();
     return render();
@@ -337,6 +424,55 @@ async function click(button) {
     await api('/admin/users/' + user + '/status', {method: 'POST', data: {active: active === 'true'}});
     await refresh();
     return render();
+  }
+  if (button.dataset.rateRemove !== undefined) {
+    workbook.data.rows.splice(Number(button.dataset.rateRemove), 1);
+    markRateDirty();
+    return render();
+  }
+  if (action === 'open-workbook') {
+    updateRateWorkbook(await api('/admin/rate-workbook'));
+    state.view = 'workbook';
+    return render();
+  }
+  if (action === 'rate-picker') return ratePicker();
+  if (action === 'rate-upload') return document.querySelector('#rate-upload-file').click();
+  if (action === 'rate-add') {
+    if (workbook.data.rows.length >= maxRateRows) throw new Error('The rate sheet has reached its row limit.');
+    workbook.data.rows.push({});
+    markRateDirty();
+    render();
+    document.querySelector('[data-rate-row="' + (workbook.data.rows.length - 1) + '"][data-field="code"]').focus();
+    return;
+  }
+  if (action === 'rate-save') {
+    const data = await api('/admin/rate-workbook', {method: 'PUT', data: {
+      revision: workbook.data.revision, rows: workbook.data.rows,
+    }});
+    updateRateWorkbook(data);
+    render();
+    return toast('Rate draft saved.');
+  }
+  if (action === 'rate-publish' || action === 'rate-unpublish') {
+    const enabled = action === 'rate-publish';
+    if (enabled && workbook.dirty) throw new Error('Save the draft before publishing.');
+    if (!enabled && workbook.dirty) throw new Error('Save your draft before unpublishing.');
+    const data = await api('/admin/rate-workbook/publish', {method: 'POST', data: {revision: workbook.data.revision, enabled}});
+    updateRateWorkbook(data);
+    render();
+    return toast(enabled ? 'Quotation rates published.' : 'Quotation rates unpublished.');
+  }
+  if (action === 'rate-preview' || action === 'rate-import') {
+    const importing = action === 'rate-import';
+    if (importing && workbook.data.rows.length && !confirm('Replace the current rate draft with the selected worksheet?')) return;
+    const params = new URLSearchParams({name: workbook.sheet, mode: importing ? 'import' : 'preview'});
+    const result = await api('/admin/rate-workbook/sources/' + workbook.source.id + '/sheet?' + params);
+    if (importing) {
+      workbook.data.rows = result.rows;
+      markRateDirty();
+    } else workbook.preview = result;
+    render();
+    return;
   }
   if (action === 'new') return createQuote();
   if (action === 'duplicate') return createQuote(state.quote.id);
@@ -435,6 +571,38 @@ app.addEventListener('submit', async event => {
 });
 
 app.addEventListener('change', async event => {
+  if (event.target.id === 'rate-source-select') {
+    workbook.source = workbook.data.sources.find(item => item.id === Number(event.target.value));
+    workbook.sheet = workbook.source.sheets[0].name;
+    workbook.preview = null;
+    return render();
+  }
+  if (event.target.id === 'rate-sheet-select') {
+    workbook.sheet = event.target.value;
+    workbook.preview = null;
+    return render();
+  }
+  if (event.target.id === 'rate-upload-file') {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      if (!/\.xlsx$/i.test(file.name) || file.size > 1_048_576) throw new Error('Choose an .xlsx file up to 1 MB.');
+      const data = await api('/admin/rate-workbook/sources?name=' + encodeURIComponent(file.name), {
+        method: 'POST', raw: file, headers: {'Content-Type': 'application/octet-stream'},
+      });
+      workbook.data.sources = data.sources;
+      workbook.source = data.sources[0];
+      workbook.sheet = workbook.source.sheets[0].name;
+      workbook.preview = null;
+      render();
+      toast('Original workbook saved. Select a worksheet to preview or load its rates.');
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      event.target.value = '';
+    }
+    return;
+  }
   if (event.target.id !== 'attachment') return;
   const file = event.target.files[0];
   if (!file) return;
@@ -468,6 +636,12 @@ app.addEventListener('change', async event => {
 });
 
 app.addEventListener('input', async event => {
+  if (event.target.dataset.rateRow !== undefined) {
+    const {rateRow, field} = event.target.dataset;
+    workbook.data.rows[Number(rateRow)][field] = event.target.value;
+    markRateDirty();
+    return;
+  }
   if (event.target.id !== 'search') return;
   state.query = event.target.value;
   const request = ++listRequest;
@@ -480,6 +654,25 @@ app.addEventListener('input', async event => {
   } catch (error) {
     toast(error.message);
   }
+});
+
+app.addEventListener('paste', event => {
+  if (event.target.dataset.rateRow === undefined) return;
+  const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+  if (!/[\t\n]/.test(text)) return;
+  event.preventDefault();
+  const firstRow = Number(event.target.dataset.rateRow);
+  const firstCol = rateFields.findIndex(field => field.key === event.target.dataset.field);
+  const rows = text.replace(/\n$/, '').split('\n').map(line => line.split('\t'));
+  if (firstRow + rows.length > maxRateRows || rows.some(cells => firstCol + cells.length > rateFields.length)) {
+    return toast('The pasted cells extend beyond the rate sheet.');
+  }
+  rows.forEach((cells, index) => {
+    const row = workbook.data.rows[firstRow + index] ||= {};
+    cells.forEach((cell, col) => { row[rateFields[firstCol + col].key] = cell; });
+  });
+  markRateDirty();
+  render();
 });
 
 async function loadWorkspace() {
@@ -506,7 +699,7 @@ setInterval(async () => {
     if (counts(access) > counts(state.access) || reviews.length > state.reviews.length) toast('New quotation or access request awaiting review.');
     const changed = JSON.stringify(access) !== JSON.stringify(state.access) || JSON.stringify(reviews) !== JSON.stringify(state.reviews);
     Object.assign(state, {access, reviews});
-    if (changed && state.view !== 'quotes' && !document.querySelector('dialog[open]') && !document.querySelector('form:focus-within')) render();
+    if (changed && !['quotes', 'workbook'].includes(state.view) && !document.querySelector('dialog[open]') && !document.querySelector('form:focus-within')) render();
   } catch {
     // Polling is best effort. Active requests display their own errors.
   }
