@@ -174,4 +174,3 @@ dialog::backdrop { background: #05050bc2; }
   .admin-grid, .editor-grid { grid-template-columns: 1fr; }
 }
 @media print { body > * { display: none !important; } }
-

@@ -6,4 +6,3 @@ data/
 *.sqlite*
 *.log
 coverage/
-

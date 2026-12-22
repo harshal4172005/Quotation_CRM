@@ -17,4 +17,3 @@ The folder-only process starts with nohup. The same release command starts it af
 Follow the Prism rule to use SQLite's online backup API before maintenance. The release script snapshots the database into backups before changing an existing release. To take a manual snapshot from the project folder, run node --env-file=.env current/src/backup.js. Keep the most recent 14 snapshots. Raw workbook uploads are parsed in memory, and approved PDFs are generated from SQLite data.
 
 To verify a snapshot, open it read-only and run PRAGMA integrity_check. To restore, stop the quotation process, preserve a snapshot of the current database, move its database and WAL/SHM files together to a quarantined directory inside the project folder, copy the verified snapshot to data/operations.sqlite, and start the chosen release. Keep production database copies inside the protected folder. Off-host backups require a separately configured destination.
-

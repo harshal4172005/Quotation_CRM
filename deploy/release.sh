@@ -70,4 +70,3 @@ if [[ -n "$old" ]]; then
   start_app
 fi
 exit 1
-

@@ -25,4 +25,3 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const name = await snapshot(resolve(process.env.DATA_DIR || './data'), resolve(process.env.BACKUP_DIR || './backups'));
   console.log(name);
 }
-

@@ -62,4 +62,3 @@ export async function extract(message, current, env = process.env) {
   }
   return {data: applyPatch(current, localExtraction(message, current)), source: 'local'};
 }
-

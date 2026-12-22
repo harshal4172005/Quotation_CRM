@@ -72,4 +72,3 @@ export function openStore(directory) {
         .run(user.id, id, event, detail, Number(attention)),
   };
 }
-

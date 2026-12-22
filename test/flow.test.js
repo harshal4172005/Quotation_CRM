@@ -79,4 +79,3 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     await rm(directory, {recursive: true, force: true});
   }
 });
-

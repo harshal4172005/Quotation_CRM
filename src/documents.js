@@ -99,4 +99,3 @@ export function makePdf({number, data}, env = process.env) {
   if (data.notes) doc.text('Notes: ' + data.notes);
   return doc;
 }
-
