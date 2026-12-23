@@ -5,6 +5,7 @@ const notice = document.querySelector('#notice');
 const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: []};
 const viewPaths = {quotes: '/quotation', admin: '/admin', workbook: '/admin/workbook', permissions: '/permissions', activity: '/activity'};
 const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null};
+let signIn = null;
 const names = {pdf: 'PDF download', screenshot: 'Screenshot permission', recording: 'Recording permission'};
 const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
 const termLabels = {delivery: 'Delivery', validity: 'Validity', payment: 'Payment', notes: 'Notes'};
@@ -42,18 +43,23 @@ function auth() {
   const admin = location.pathname.startsWith('/admin');
   const mode = new URLSearchParams(location.search).get('mode');
   const setup = admin && mode === 'setup';
-  const activate = mode === 'activate';
-  const title = setup ? 'Set up administrator' : activate ? 'Activate ' + (admin ? 'administrator' : 'employee') + ' account' : admin ? 'Administrator sign in' : 'Employee sign in';
+  const role = admin ? 'admin' : 'employee';
+  const verifying = !setup && signIn?.role === role;
+  const title = setup ? 'Set up administrator' : admin ? 'Administrator sign in' : 'Employee sign in';
+  const body = setup ?
+    '<label>Name<input name="name" autocomplete="name" required maxlength="100"></label><label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>' +
+    '<label>Setup code<input name="token" autocomplete="off" required maxlength="100"></label>' +
+    '<label>Password<input name="password" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label><button class="primary">Create password</button>' :
+    verifying ?
+      '<label>Verification code<input name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required></label>' +
+      '<button class="primary">Verify and sign in</button><div class="controls"><button type="button" data-auth="resend">Resend code</button>' +
+      '<button type="button" data-auth="change">Change email</button></div>' :
+      '<label>Work email<input name="email" type="email" autocomplete="username" required maxlength="254"></label><button class="primary">Email me a code</button>';
   app.innerHTML = '<main class="auth"><section class="auth-card">' + brand() +
-    '<div><h1>' + title + '</h1><p>Sign in to the P3Q quotation workspace.</p></div>' +
-    '<form id="auth-form" data-action="' + (setup ? 'setup' : activate ? 'activate' : 'login/' + (admin ? 'admin' : 'employee')) + '">' +
-    (setup ? '<label>Name<input name="name" autocomplete="name" required maxlength="100"></label>' : '') +
-    (activate ? '<input type="hidden" name="role" value="' + (admin ? 'admin' : 'employee') + '">' : '') +
-    (!activate ? '<label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>' : '') +
-    (setup || activate ? '<label>' + (setup ? 'Setup code' : 'Invitation code') + '<input name="token" autocomplete="off" required maxlength="100"></label>' : '') +
-    '<label>Password<input name="password" type="password" autocomplete="' + (setup || activate ? 'new-password" minlength="14' : 'current-password') + '" maxlength="128" required></label>' +
-    '<button class="primary">' + (setup || activate ? 'Create password' : 'Sign in') + '</button></form>' +
-    '<div class="auth-links">' + (admin ? '<a href="/login">Employee sign in</a><a href="/admin/login?mode=activate">Activate invitation</a>' : '<a href="/admin/login">Administrator sign in</a><a href="/login?mode=activate">Activate invitation</a>') +
+    '<div><h1>' + title + '</h1><p>' + (verifying ? 'If ' + escape(signIn.email) + ' is enabled for this portal, check your inbox for a six-digit code.' :
+      setup ? 'Set up the first P3Q administrator.' : 'Enter your work email to receive a one-time sign-in code.') + '</p></div>' +
+    '<form id="auth-form" data-role="' + role + '" data-action="' + (setup ? 'setup' : verifying ? 'verify' : 'request') + '">' + body + '</form>' +
+    '<div class="auth-links">' + (admin ? '<a href="/login">Employee sign in</a>' : '<a href="/admin">Administrator sign in</a>') +
     '</div></section></main>';
 }
 
@@ -407,6 +413,16 @@ async function review(statusValue, note = '') {
 }
 
 async function click(button) {
+  if (button.dataset.auth === 'change') {
+    signIn = null;
+    return auth();
+  }
+  if (button.dataset.auth === 'resend' && signIn) {
+    if (Date.now() - signIn.requested < 60_000) throw new Error('Please wait one minute between code requests.');
+    const result = await api('/login/' + signIn.role + '/request', {method: 'POST', data: {email: signIn.email}});
+    signIn.requested = Date.now();
+    return toast(result.message);
+  }
   const {action, view, pane, quote, suggestion, request, access, decision, user, active} = button.dataset;
   if (view) {
     if (state.view === 'workbook' && workbook.dirty && !confirm('Leave the rate workbook without saving your changes?')) return;
@@ -581,7 +597,18 @@ app.addEventListener('submit', async event => {
   if (submit) submit.disabled = true;
   try {
     if (form.id === 'auth-form') {
-      state.user = await api('/' + form.dataset.action, {method: 'POST', data: values});
+      const {action, role} = form.dataset;
+      if (action === 'request') {
+        await api('/login/' + role + '/request', {method: 'POST', data: values});
+        signIn = {role, email: values.email, requested: Date.now()};
+        auth();
+        document.querySelector('input[name="code"]').focus();
+        return;
+      }
+      state.user = await api(action === 'setup' ? '/setup' : '/login/' + role + '/verify', {
+        method: 'POST', data: action === 'setup' ? values : {email: signIn.email, code: values.code},
+      });
+      signIn = null;
       await loadWorkspace();
     } else if (form.id === 'compose') {
       await send(values.message);
@@ -592,11 +619,7 @@ app.addEventListener('submit', async event => {
       const result = await api('/admin/invite', {method: 'POST', data: values});
       await refresh();
       render();
-      const adminInvite = result.role === 'admin';
-      modal(adminInvite ? 'Administrator invitation' : 'Employee invitation',
-        '<p class="small muted">Share this one-time code privately. It expires in 24 hours.</p>' +
-        '<label>Activation code<input readonly value="' + escape(result.invite) + '"></label><a href="' +
-        (adminInvite ? '/admin/login' : '/login') + '?mode=activate" target="_blank" rel="noopener">Open activation page</a>');
+      toast((result.role === 'admin' ? 'Administrator' : 'Employee') + ' welcome email sent.');
     }
   } catch (error) {
     toast(error.message);

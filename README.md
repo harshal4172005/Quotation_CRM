@@ -23,6 +23,6 @@ The assistant uses configured providers in order and falls back to local extract
 
 ## Account administration
 
-Open **Admin → Invite an account**, then choose Employee or Administrator. Share the activation link and one-time code privately. Removing an account revokes its sessions, invitations, and permissions while retaining attribution on past quotations and audit events. Only a different active administrator can remove an administrator account.
+Open **Admin → Invite an account**, then enter a name and email and choose Employee or Administrator. P3Q emails a welcome message and the link to that role's sign-in page. Invitees request a fresh six-digit code each time they sign in. Each code expires after ten minutes or one use. Removing an account revokes its sessions and permissions while retaining attribution on past quotations and audit events. Only a different active administrator can remove an administrator account.
 
 Preview pages carry the current user's watermark. Screenshot and recording requests record administrative policy decisions. Enforcing OS or third-party capture restrictions and reporting their events requires a managed device or a native integration.
