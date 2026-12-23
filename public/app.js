@@ -4,7 +4,8 @@ const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
 const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: [], leads: [], lead: null, leadEvents: [], leadMembers: [], regions: []};
 const viewPaths = {quotes: '/quotation', leads: '/leads', admin: '/admin', workbook: '/admin/workbook', permissions: '/permissions', activity: '/activity'};
-const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null, knowledge: null};
+const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null, knowledge: null,
+  pricing: null, priceDirty: false, priceTab: 'prices', priceQuery: '', market: '', pricePage: 0};
 let signIn = null;
 const names = {pdf: 'PDF download', screenshot: 'Screenshot permission', recording: 'Recording permission'};
 const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
@@ -18,6 +19,7 @@ const date = value => {
 };
 let toastTimer;
 let listRequest = 0;
+let creatingQuote = null;
 
 function toast(message) {
   notice.textContent = message;
@@ -92,7 +94,7 @@ function render() {
   const pending = state.access.filter(row => row.status === 'Pending').length;
   const titles = {quotes: 'Quotation studio.', leads: 'Lead register.', permissions: 'Access desk.', activity: 'Activity log.', admin: 'Admin desk.', workbook: 'Pricing library.'};
   const subtitles = {quotes: 'Talk through the scope. Build the quote as you go.', leads: 'One client, every conversation. Keep the details together.', permissions: 'Review requests and active permissions.', activity: 'A record of workspace activity.', admin: 'Review quotes and manage accounts.', workbook: 'Maintain the rates and knowledge behind your quotes.'};
-  app.innerHTML = '<div class="shell" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
+  app.innerHTML = '<div class="shell" data-view="' + state.view + '" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
     '<button class="mobile-menu" data-action="menu" aria-expanded="' + state.menu + '">Menu ' + (state.menu ? '×' : '☰') + '</button><div class="nav-group">' +
     '<nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('leads', '◎', 'Leads') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
     navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav>' +
@@ -112,20 +114,22 @@ function panel(title, body, extra = '') {
 
 function workspace() {
   const quote = state.quote;
-  const history = '<details class="panel history"><summary><span class="index-num">00</span> Quotation index <span class="muted">↓</span></summary><div class="panel-body">' +
+  const history = '<aside class="chat-index"><header><span class="eyebrow">Workspace</span><h2>Conversations</h2></header>' +
+    '<button class="primary new-chat" data-action="new">＋ New quotation</button><div class="panel-body">' +
     '<label><span>Search quotations</span><input id="search" type="search" placeholder="Client or quotation number" value="' + escape(state.query) + '"></label><div class="history-list" id="history-list">' +
-    historyRows() + '</div></div></details>';
+    historyRows() + '</div></div></aside>';
   const country = quote?.data.knowledge?.country || '';
   const region = '<div class="region-bar"><div><span class="index-num">01</span><span class="eyebrow">Market / currency</span></div>' +
     '<label class="region-picker"><span class="sr-only">Project country</span><select id="region-select" ' +
-    (quote && !editable(quote) ? 'disabled' : '') + '><option value="">Choose a country</option>' +
+    (creatingQuote || quote && !editable(quote) ? 'disabled' : '') + '><option value="">Choose a country</option>' +
     state.regions.map(item => '<option value="' + escape(item.name) + '" ' + (country === item.name ? 'selected' : '') + '>' +
       escape(item.name + ' / ' + item.currency) + '</option>').join('') + '</select></label>' +
     '<span class="region-note">Published regional rates</span></div>';
-  const panels = [['chat', 'Assistant'], ['preview', 'Preview']].map(([id, label]) =>
+  const panels = [['history', 'History'], ['chat', 'Assistant'], ['preview', 'Preview']].map(([id, label]) =>
     '<button class="pane-' + id + '" data-pane="' + id + '" aria-pressed="' + (state.pane === id) + '">' + label + '</button>').join('');
-  return region + history + '<nav class="switcher" aria-label="Quotation views">' + panels + '</nav><div class="workspace" data-pane="' + state.pane + '">' +
-    thread(quote) + preview(quote) + '</div>';
+  return '<nav class="switcher" aria-label="Quotation views">' + panels + '</nav><div class="workspace studio-workspace" data-pane="' +
+    state.pane + '" data-preview="' + (state.previewOpen === false ? 'closed' : 'open') + '">' + history +
+    '<div class="chat-column">' + region + thread(quote) + '</div>' + preview(quote) + '</div>';
 }
 
 function historyRows() {
@@ -146,7 +150,7 @@ function thread(quote) {
     const mine = message.role === 'user';
     return '<div class="message' + (mine ? ' mine' : '') + '"><span class="avatar">' + (mine ? escape(initials(state.user.name)) : 'P3Q') +
       '</span><div class="bubble"><p>' + escape(message.text) + '</p>' +
-      (message.source ? '<span class="small muted">' + escape({local:'Local extraction', workbook:'Published rate workbook', knowledge:'P3Q pricing knowledge · v' + message.knowledgeVersion, nvidia:'Nemotron', gemini:'Gemini', xai:'Grok', groq:'Groq'}[message.source]) + '</span>' : '') +
+      (message.source ? '<span class="small muted">' + escape({local:'Local extraction', workbook:'Published rate workbook', knowledge:'P3Q pricing knowledge · v' + message.knowledgeVersion, 'quote-master': message.model === 'nvidia' ? 'Nemotron · P3Q pricing' : 'P3Q scope rules · pricing catalog', nvidia:'Nemotron', gemini:'Gemini', xai:'Grok', groq:'Groq'}[message.source]) + '</span>' : '') +
       (message.references?.length ? '<details class="small muted"><summary>Source rows</summary><ul>' +
         message.references.map(reference => '<li>' + escape(reference) + '</li>').join('') + '</ul></details>' : '') +
       '</div></div>';
@@ -157,7 +161,8 @@ function thread(quote) {
     '<div class="controls suggestions"><button data-suggestion="Payment terms: 50% advance, 50% before dispatch">50% advance</button><button data-suggestion="Payment terms: Net 30 days">Net 30 days</button></div>' : '';
   return '<section class="panel chat"><header class="panel-head"><div><span class="eyebrow">02 / Conversation</span><h2>Quotation assistant</h2><span class="small muted">' +
     (quote ? escape(quote.number) + ' · Auto-save on' : 'New conversation') +
-    '</span></div><button class="primary" data-action="new">＋ New quote</button></header>' +
+    '</span></div><div class="controls"><button class="mobile-new" data-action="new">＋ New quotation</button>' +
+    '<button class="quiet" data-action="toggle-preview">Preview ↗</button></div></header>' +
     '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What are we building?</h3>' +
     '<p>Give me the brief. I’ll find the published rates and flag the details we still need.</p></div></div>' + chat +
     (quote && editable(quote) && quote.missing.length ? '<ul class="checklist" aria-label="Missing details">' + quote.missing.map(item => '<li>○ ' + escape(item) + '</li>').join('') + '</ul>' : '') +
@@ -165,7 +170,7 @@ function thread(quote) {
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
     '<button type="button" data-action="rate-picker">Published rates</button>' +
     (window.SpeechRecognition || window.webkitSpeechRecognition ? '<button type="button" data-action="mic" aria-label="Dictate a message">◉ Dictate</button>' : '') +
-    '<button class="primary push send-button" ' + (state.busy ? 'disabled' : '') + '>' + (state.busy ? 'Calculating…' : 'Send ↗') + '</button></div></form>' :
+    '<button class="primary push send-button" ' + (state.busy || creatingQuote ? 'disabled' : '') + '>' + (state.busy ? 'Calculating…' : 'Send ↗') + '</button></div></form>' :
     '<p class="empty panel-body">The quotation is ' + escape(quote.status.toLowerCase()) + '.</p>') + '</section>';
 }
 
@@ -348,10 +353,75 @@ function rateWorkbookPage() {
   const knowledgeStatus = knowledge ? escape(knowledge.name) + ' · Version ' + knowledge.version + ' · ' +
     knowledge.services + ' services · ' + knowledge.regions + ' price regions · ' + knowledge.prices + ' opening prices' : 'No pricing knowledge workbook published.';
   const knowledgePanel = panel('Pricing knowledge base', '<div class="stack"><p class="small muted">' + knowledgeStatus +
-    '</p><div><button data-action="knowledge-upload">Publish knowledge workbook (.xlsx)</button><input id="knowledge-file" type="file" accept=".xlsx" hidden></div>' +
-    '<p class="small muted">The assistant uses the service catalog, country router, and regional opening prices.</p></div>');
-  return '<div class="dashboard rate-workbook">' + knowledgePanel + panel('Quotation rates', editor, '<span class="small muted">' + escape(label) + '</span>') +
+    '</p><div><button data-action="knowledge-upload">Upload and publish pricing Excel (.xlsx)</button><input id="knowledge-file" type="file" accept=".xlsx" hidden></div>' +
+    '<p class="small muted">The workbook is scanned into the sections below. Publish price changes after reviewing them.</p></div>');
+  return '<div class="dashboard rate-workbook">' + knowledgePanel + pricingWorkspace() + panel('Legacy rate sheet', editor, '<span class="small muted">' + escape(label) + '</span>') +
     panel('Excel workbook library', library) + '</div>';
+}
+
+const priceTabs = {prices: 'Regional prices', services: 'Services', regions: 'Countries', questions: 'Discovery questions', addOns: 'Add-ons'};
+function pricingRows() {
+  const base = workbook.pricing;
+  if (!base) return {html: '', count: 0};
+  const query = workbook.priceQuery.trim().toLowerCase();
+  const services = new Map(base.services.map(service => [service.code, service]));
+  const rows = base[workbook.priceTab].map((row, index) => ({row, index})).filter(({row}) => {
+    if (workbook.priceTab === 'prices' && workbook.market && row.region !== workbook.market) return false;
+    return !query || [Object.values(row).flat().join(' '), services.get(row.code)?.name, services.get(row.code)?.scope]
+      .some(value => String(value || '').toLowerCase().includes(query));
+  });
+  const page = Math.min(workbook.pricePage, Math.max(0, Math.ceil(rows.length / 40) - 1));
+  const html = rows.slice(page * 40, page * 40 + 40).map(({row, index}) => {
+    if (workbook.priceTab === 'prices') {
+      const service = services.get(row.code);
+      return '<tr><td><strong>' + escape(row.code) + '</strong><br>' + escape(service?.name) +
+        '<details><summary>Scope</summary>' + escape(service?.scope) + '</details></td><td>' + escape(row.regionName) +
+        '<br><span class="small muted">' + escape(row.region) + '</span></td><td>' + escape(row.currency) +
+        '</td><td>' + escape(row.unit) + '</td><td><input type="number" min="0" max="1000000" step=".01" data-price-index="' +
+        index + '" aria-label="Price for ' + escape(row.code + ' ' + row.region) + '" value="' + escape(row.price) + '"></td></tr>';
+    }
+    const cells = workbook.priceTab === 'services' ? [row.code, row.name, row.scope, row.pricingModel] :
+      workbook.priceTab === 'regions' ? [row.name, row.region, row.currency, row.aliases.join(', ')] :
+      workbook.priceTab === 'questions' ? [row.question, row.stage, row.required, row.applies] :
+      [row.code, row.name, row.applies, row.model];
+    return '<tr>' + cells.map(cell => '<td>' + escape(cell) + '</td>').join('') + '</tr>';
+  }).join('');
+  return {html: html || '<tr><td colspan="5">No matching rows.</td></tr>', count: rows.length, page};
+}
+function pricingWorkspace() {
+  if (!workbook.pricing) return '';
+  const base = workbook.pricing;
+  const columns = {prices: ['Service', 'Market', 'Currency', 'Unit', 'Opening price'], services: ['Code', 'Service', 'Scope', 'Pricing model'],
+    regions: ['Country', 'Region', 'Currency', 'Aliases'], questions: ['Question', 'Stage', 'Required', 'Applies to'], addOns: ['Code', 'Add-on', 'Applies to', 'Model']};
+  const rows = pricingRows();
+  const markets = [...new Map(base.prices.map(row => [row.region, row.regionName])).entries()];
+  return panel('Regional pricing workspace', '<div class="stack"><p class="small muted">Version ' + base.version +
+    ' · Edit opening prices in their listed currency. Publishing updates future recommendations.</p>' +
+    '<div class="controls">' + Object.entries(priceTabs).map(([key, label]) => '<button data-knowledge-tab="' + key +
+      '" aria-pressed="' + (workbook.priceTab === key) + '">' + label + '</button>').join('') + '</div>' +
+    '<div class="pricing-filters"><label>Search<input id="price-search" type="search" value="' + escape(workbook.priceQuery) +
+    '" placeholder="Service, code, scope or market"></label>' + (workbook.priceTab === 'prices' ?
+      '<label>Market<select id="price-market"><option value="">All markets</option>' + markets.map(([key, name]) =>
+        '<option value="' + escape(key) + '" ' + (key === workbook.market ? 'selected' : '') + '>' + escape(name + ' / ' + key) + '</option>').join('') + '</select></label>' : '') +
+    '</div><div class="sheet-scroll"><table class="rate-sheet pricing-table"><thead><tr>' + columns[workbook.priceTab].map(col =>
+      '<th>' + col + '</th>').join('') + '</tr></thead><tbody id="pricing-rows">' + rows.html + '</tbody></table></div>' +
+    '<div class="controls"><button data-action="price-prev">← Previous</button><span id="price-count" class="small muted">' +
+    priceCount(rows) + '</span><button data-action="price-next">Next →</button></div>' +
+    '<div class="controls"><button class="primary" data-action="price-publish" ' + (!workbook.priceDirty ? 'disabled' : '') +
+    '>Publish price changes</button><button data-action="price-reload">Reload published prices</button><span id="price-dirty" class="small muted">' +
+    (workbook.priceDirty ? 'Unsaved price changes' : 'Published prices') + '</span></div></div>');
+}
+function priceCount(rows) {
+  return rows.count ? (rows.page * 40 + 1) + '–' + Math.min((rows.page + 1) * 40, rows.count) + ' of ' + rows.count : '0 rows';
+}
+function updatePricingRows() {
+  const rows = pricingRows();
+  document.querySelector('#pricing-rows').innerHTML = rows.html;
+  document.querySelector('#price-count').textContent = priceCount(rows);
+}
+async function loadPricing() {
+  workbook.pricing = await api('/admin/knowledge/pricing');
+  workbook.priceDirty = false;
 }
 
 function updateRateWorkbook(data, sourceId = workbook.source?.id) {
@@ -363,7 +433,7 @@ function updateRateWorkbook(data, sourceId = workbook.source?.id) {
 }
 
 async function loadWorkbooks() {
-  const [rates, knowledge] = await Promise.all([api('/admin/rate-workbook'), api('/admin/knowledge')]);
+  const [rates, knowledge] = await Promise.all([api('/admin/rate-workbook'), api('/admin/knowledge'), loadPricing()]);
   updateRateWorkbook(rates);
   workbook.knowledge = knowledge;
 }
@@ -436,17 +506,23 @@ function setView(view, {replace = false} = {}) {
 }
 
 async function createQuote(source) {
-  state.quote = await api('/quotes', {method: 'POST', data: {source}});
-  state.query = '';
-  state.pane = 'chat';
-  await refresh();
+  if (creatingQuote) return creatingQuote;
+  creatingQuote = (async () => {
+    state.quote = await api('/quotes', {method: 'POST', data: {source}});
+    state.query = '';
+    state.pane = 'chat';
+    await refresh();
+  })();
   render();
+  try { await creatingQuote; }
+  finally { creatingQuote = null; render(); }
 }
 
 async function send(message) {
   if (state.busy) return;
   state.busy = true;
   try {
+    if (creatingQuote) await creatingQuote;
     if (!state.quote) await createQuote();
     const form = document.querySelector('#compose');
     if (form) {
@@ -528,11 +604,19 @@ async function click(button) {
   }
   const {action, view, pane, quote, suggestion, request, access, decision, user, active} = button.dataset;
   if (view) {
+    if (state.view === 'workbook' && workbook.priceDirty && !confirm('Leave unpublished price changes?')) return;
     if (state.view === 'workbook' && workbook.dirty && !confirm('Leave the rate workbook without saving your changes?')) return;
     if (state.view === 'workbook') workbook.dirty = false;
     setView(view);
+    if (view === 'quotes') state.pane = 'chat';
     await refresh();
     if (view === 'leads') await loadLeads();
+    return render();
+  }
+  if (button.dataset.knowledgeTab) {
+    workbook.priceTab = button.dataset.knowledgeTab;
+    workbook.pricePage = 0;
+    workbook.priceQuery = '';
     return render();
   }
   if (button.dataset.lead) {
@@ -595,6 +679,24 @@ async function click(button) {
   if (action === 'rate-picker') return ratePicker();
   if (action === 'rate-upload') return document.querySelector('#rate-upload-file').click();
   if (action === 'knowledge-upload') return document.querySelector('#knowledge-file').click();
+  if (action === 'price-prev' || action === 'price-next') {
+    const count = pricingRows().count;
+    workbook.pricePage = Math.max(0, Math.min(Math.ceil(count / 40) - 1, workbook.pricePage + (action === 'price-next' ? 1 : -1)));
+    updatePricingRows();
+    return;
+  }
+  if (action === 'price-reload') {
+    if (workbook.priceDirty && !confirm('Discard unpublished price changes?')) return;
+    await loadPricing();
+    return render();
+  }
+  if (action === 'price-publish') {
+    const prices = workbook.pricing.prices.map(({region, code, price}) => ({region, code, price}));
+    workbook.knowledge = await api('/admin/knowledge/pricing', {method: 'PUT', data: {version: workbook.pricing.version, prices}});
+    await loadPricing();
+    render();
+    return toast('Regional prices published.');
+  }
   if (action === 'rate-add') {
     if (workbook.data.rows.length >= maxRateRows) throw new Error('The rate sheet has reached its row limit.');
     workbook.data.rows.push({});
@@ -632,7 +734,16 @@ async function click(button) {
     render();
     return;
   }
-  if (action === 'new') return createQuote();
+  if (action === 'new') {
+    if (creatingQuote || state.busy) return;
+    state.quote = null;
+    return createQuote();
+  }
+  if (action === 'toggle-preview') {
+    if (matchMedia('(max-width: 900px)').matches) state.pane = 'preview';
+    else state.previewOpen = state.previewOpen === false;
+    return render();
+  }
   if (action === 'duplicate') return createQuote(state.quote.id);
   if (action === 'edit') return edit();
   if (action === 'menu') {
@@ -761,15 +872,25 @@ app.addEventListener('change', async event => {
   if (event.target.id === 'region-select') {
     const country = event.target.value;
     if (!country) return;
+    const draft = document.querySelector('#compose textarea')?.value || '';
+    const composer = document.querySelector('#compose textarea');
+    const sendButton = document.querySelector('#compose button.primary');
+    if (composer) composer.disabled = true;
+    if (sendButton) sendButton.disabled = true;
     try {
+      if (creatingQuote) await creatingQuote;
       if (!state.quote) await createQuote();
       state.quote = await api('/quotes/' + state.quote.id + '/region', {
         method: 'POST', data: {country, revision: state.quote.revision},
       });
       render();
+      const restored = document.querySelector('#compose textarea');
+      if (restored) restored.value = draft;
       toast('Market selected.');
     } catch (error) {
       render();
+      const restored = document.querySelector('#compose textarea');
+      if (restored) restored.value = draft;
       toast(error.message);
     }
     return;
@@ -778,10 +899,12 @@ app.addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;
     try {
+      if (workbook.priceDirty && !confirm('Replace unpublished price changes with the uploaded workbook?')) return;
       if (!/\.xlsx$/i.test(file.name) || file.size > 1_048_576) throw new Error('Choose an .xlsx file up to 1 MB.');
       workbook.knowledge = await api('/admin/knowledge?name=' + encodeURIComponent(file.name), {
         method: 'POST', raw: file, headers: {'Content-Type': 'application/octet-stream'},
       });
+      await loadPricing();
       render();
       toast('Quotation knowledge published.');
     } catch (error) {
@@ -856,6 +979,19 @@ app.addEventListener('change', async event => {
 });
 
 app.addEventListener('input', async event => {
+  if (event.target.id === 'price-search') {
+    workbook.priceQuery = event.target.value;
+    workbook.pricePage = 0;
+    updatePricingRows();
+    return;
+  }
+  if (event.target.dataset.priceIndex !== undefined) {
+    workbook.pricing.prices[Number(event.target.dataset.priceIndex)].price = event.target.value;
+    workbook.priceDirty = true;
+    document.querySelector('#price-dirty').textContent = 'Unsaved price changes';
+    document.querySelector('[data-action="price-publish"]').disabled = false;
+    return;
+  }
   if (event.target.dataset.rateRow !== undefined) {
     const {rateRow, field} = event.target.dataset;
     workbook.data.rows[Number(rateRow)][field] = event.target.value;

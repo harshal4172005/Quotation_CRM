@@ -77,7 +77,33 @@ export function knowledgeStore(store) {
     return current();
   }
 
-  return {current, publish};
+  function updatePrices(rows, version, actor) {
+    return store.transaction(() => {
+      const base = current();
+      if (!base || base.version !== version) throw Object.assign(new Error('Pricing changed. Reload the workspace before publishing.'), {status: 409});
+      if (!Array.isArray(rows) || rows.length !== base.prices.length) throw new Error('Submit the complete price matrix.');
+      const edits = new Map();
+      for (const row of rows) {
+        const key = row.region + ':' + row.code;
+        if (edits.has(key)) throw new Error('Duplicate regional price.');
+        edits.set(key, number(row.price, 1_000_000, 2));
+      }
+      let changed = 0;
+      const prices = base.prices.map(row => {
+        const price = edits.get(row.region + ':' + row.code);
+        if (price === undefined) throw new Error('A regional price is missing.');
+        if (price !== row.price) changed++;
+        return {...row, price, ...(price !== row.price ? {ref: row.ref.replace(/ · admin override$/, '') + ' · admin override'} : {})};
+      });
+      if (!changed) throw new Error('No prices have changed.');
+      const data = {services: base.services, prices, regions: base.regions, questions: base.questions, addOns: base.addOns};
+      store.run('INSERT INTO quotation_knowledge (name, data) VALUES (?,?)', base.name, JSON.stringify(data));
+      store.activity(actor, null, 'Regional prices updated', changed + ' prices · Version ' + (base.version + 1));
+      return current();
+    });
+  }
+
+  return {current, publish, updatePrices};
 }
 
 export function knowledgeSummary(knowledge) {
