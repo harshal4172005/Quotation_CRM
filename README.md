@@ -21,4 +21,8 @@ The assistant uses configured providers in order and falls back to local extract
 - The Excel library keeps each uploaded original privately. Preview a worksheet and choose **Load into rate draft** to import rows. The first row of the selected worksheet needs the same headers. Formula-based rates use the values saved by Excel. Recalculate and save the workbook before uploading it. For full Excel features, download the original, edit it in Excel, and upload the new version. The in-app draft is also available as an XLSX file.
 - Publish the saved draft when it is ready. A quotation author uses **Published rates** beside the chat composer, filters the published rows, and adds an item and quantity. Saved drafts and source workbooks are admin-only. An existing quotation keeps the price that was applied when it was drafted.
 
+## Account administration
+
+Open **Admin → Invite an account**, then choose Employee or Administrator. Share the activation link and one-time code privately. Removing an account revokes its sessions, invitations, and permissions while retaining attribution on past quotations and audit events. Only a different active administrator can remove an administrator account.
+
 Preview pages carry the current user's watermark. Screenshot and recording requests record administrative policy decisions. Enforcing OS or third-party capture restrictions and reporting their events requires a managed device or a native integration.
