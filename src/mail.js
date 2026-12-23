@@ -1,12 +1,16 @@
 import nodemailer from 'nodemailer';
 
 export function createMailer(env) {
-  if (!env.SMTP_USER || !env.SMTP_APP_PASSWORD) return null;
+  const host = env.SMTP_HOST || 'smtp.gmail.com';
+  const password = env.SMTP_PASSWORD_B64
+    ? Buffer.from(env.SMTP_PASSWORD_B64, 'base64').toString('utf8')
+    : env.SMTP_APP_PASSWORD;
+  if (!env.SMTP_USER || !password) return null;
   const transport = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
+    host,
     port: 465,
     secure: true,
-    auth: {user: env.SMTP_USER, pass: env.SMTP_APP_PASSWORD},
+    auth: {user: env.SMTP_USER, pass: password},
     connectionTimeout: 8000,
     greetingTimeout: 8000,
     socketTimeout: 12_000,
