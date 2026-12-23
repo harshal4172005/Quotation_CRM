@@ -56,7 +56,7 @@ function auth() {
       '<button type="button" data-auth="change">Change email</button></div>' :
       '<label>Work email<input name="email" type="email" autocomplete="username" required maxlength="254"></label><button class="primary">Email me a code</button>';
   app.innerHTML = '<main class="auth"><section class="auth-card">' + brand() +
-    '<div><h1>' + title + '</h1><p>' + (verifying ? 'If ' + escape(signIn.email) + ' is enabled for this portal, check your inbox for a six-digit code.' :
+    '<div><h1>' + title + '</h1><p>' + (verifying ? 'If ' + escape(signIn.email) + ' is enabled for this portal, check your inbox and Spam for “P3Q Operations sign-in code”.' :
       setup ? 'Set up the first P3Q administrator.' : 'Enter your work email to receive a one-time sign-in code.') + '</p></div>' +
     '<form id="auth-form" data-role="' + role + '" data-action="' + (setup ? 'setup' : verifying ? 'verify' : 'request') + '">' + body + '</form>' +
     '<div class="auth-links">' + (admin ? '<a href="/login">Employee sign in</a>' : '<a href="/admin">Administrator sign in</a>') +
