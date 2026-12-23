@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 72" role="img" aria-label="P3Q Doppler logo">
+  <g fill="#111111">
+    <path fill-rule="evenodd" d="M4 7h25c15 0 23 8 23 22s-9 22-24 22H17v15H4V7zm13 12v20h10c8 0 12-3 12-10s-4-10-12-10H17z"/>
+    <path d="M54 7h39v10L76 33c12 1 19 7 19 17 0 11-9 18-22 18-10 0-18-3-24-8l7-10c5 4 10 6 17 6 6 0 10-2 10-6 0-5-4-7-12-7h-8v-9l16-15H54z"/>
+  </g>
+  <g fill="none" stroke="#111111" stroke-width="5" stroke-linecap="round">
+    <path d="M139 67a32 32 0 1 1 30-32"/>
+    <path d="M137 56a21 21 0 1 1 21-21"/>
+    <path d="M136 45a11 11 0 1 1 11-10"/>
+  </g>
+  <circle cx="137" cy="35" r="4.5" fill="#f2552c"/>
+</svg>

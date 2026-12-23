@@ -6,14 +6,18 @@ import {readFileSync, realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {applyPatch, blankQuote, missing, totals} from './quote.js';
 import {openStore, digest, token, passwordHash} from './store.js';
-import {extract} from './assistant.js';
+import {chooseDiscoveryQuestion, extract} from './assistant.js';
 import {makePdf, readWorkbook} from './documents.js';
 import {rateWorkbook} from './rate-workbook.js';
 import {workbookRequest} from './rate-chat.js';
+import {knowledgeStore, knowledgeSummary} from './knowledge-base.js';
+import {retrieveQuotation} from './knowledge-chat.js';
+import {leadRegister, leadDetails, nextLeadQuestion} from './leads.js';
 import {createMailer} from './mail.js';
+import {scheduleSnapshots} from './backup.js';
 
 const accessKinds = ['pdf', 'screenshot', 'recording'];
-const routes = ['/quotation', '/login', '/admin', '/admin/login', '/admin/workbook', '/permissions', '/activity'];
+const routes = ['/quotation', '/login', '/admin', '/admin/login', '/admin/workbook', '/leads', '/permissions', '/activity'];
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const day = 86_400_000;
 const codeLifetime = 10 * 60_000;
@@ -54,6 +58,8 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   const directory = resolve(env.DATA_DIR || './data');
   const store = openStore(directory);
   const rates = rateWorkbook(store);
+  const knowledge = knowledgeStore(store);
+  const leads = leadRegister(store);
   const {get, run, all, activity, transaction} = store;
   const origin = new URL(env.PUBLIC_ORIGIN || 'http://127.0.0.1:8181');
   const secure = origin.protocol === 'https:';
@@ -205,12 +211,53 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     validate(['Draft', 'Changes requested'].includes(row.status), 'This quotation is locked for review or has been approved.', 409);
   }
 
-  function saveQuote(row, data, messages, revision) {
+  function saveQuote(row, data, messages, revision, leadPatch = null) {
     validate(revision === row.revision, 'This quotation changed. Reload it and try again.', 409);
-    const result = run('UPDATE quotes SET data = ?, messages = ?, revision = revision + 1, updated = CURRENT_TIMESTAMP WHERE id = ? AND revision = ?',
-      JSON.stringify(data), JSON.stringify(messages.slice(-60)), row.id, row.revision);
-    validate(result.changes === 1, 'This quotation changed. Reload it and try again.', 409);
+    store.transaction(() => {
+      const result = run('UPDATE quotes SET data = ?, messages = ?, revision = revision + 1, updated = CURRENT_TIMESTAMP WHERE id = ? AND revision = ?',
+        JSON.stringify(data), JSON.stringify(messages.slice(-60)), row.id, row.revision);
+      validate(result.changes === 1, 'This quotation changed. Reload it and try again.', 409);
+      const previous = JSON.parse(row.messages);
+      const latest = messages.length > previous.length && messages.at(-2)?.role === 'user' ? messages.at(-2).text : '';
+      const owner = get('SELECT id, name, role FROM users WHERE id = ?', row.owner);
+      leads.syncQuote(row, data, owner, latest, leadPatch);
+    });
   }
+
+  app.get('/api/leads', (req, res) => res.json(leads.list(req.user)));
+  app.post('/api/leads', (req, res) => {
+    const client = requiredText(req.body.client, 160, 'Enter the client or company name.');
+    res.status(201).json(leads.create(client, req.user));
+  });
+  app.get('/api/leads/:id/detail', (req, res) => {
+    const lead = leads.find(req.params.id, req.user);
+    res.json({lead, question: nextLeadQuestion(lead), events: leads.events(lead.id, req.user),
+      members: req.user.role === 'admin' ? leads.members(lead.id, req.user) : []});
+  });
+  app.get('/api/leads/:id/events', (req, res) => res.json(leads.events(req.params.id, req.user)));
+  app.post('/api/leads/:id/chat', async (req, res) => {
+    const lead = leads.find(req.params.id, req.user);
+    const message = requiredText(req.body.message, 10_000, 'Enter up to 10,000 characters.');
+    validate(req.body.revision === lead.revision, 'This lead changed. Reload it and try again.', 409);
+    validate(activeChats < 3, 'The assistant is busy. Try again in a moment.', 429);
+    activeChats++;
+    try {
+      const patch = await leadDetails(message, env, lead);
+      const updated = leads.update(lead.id, req.user, patch, message, 'lead chat', req.body.revision);
+      res.json({lead: updated, question: nextLeadQuestion(updated), events: leads.events(lead.id, req.user)});
+    } finally {
+      activeChats--;
+    }
+  });
+  app.get('/api/leads/export', async (req, res) => {
+    validate(req.user.role === 'admin', 'Administrator access required.', 403);
+    res.attachment('P3Q Lead Register.xlsx').type(leads.contentType).send(await leads.exportXlsx(req.user));
+  });
+  app.get('/api/leads/:id/members', (req, res) => res.json(leads.members(req.params.id, req.user)));
+  app.post('/api/leads/:id/members', (req, res) => {
+    leads.grant(req.params.id, req.user, req.body.email, req.body.enabled);
+    res.json(leads.members(req.params.id, req.user));
+  });
 
   app.get('/api/quotes', (req, res) => {
     const isAdmin = req.user.role === 'admin';
@@ -235,9 +282,25 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
 
   app.get('/api/quotes/:id', (req, res) => res.json(viewQuote(quoteFor(req))));
   app.get('/api/rates', (req, res) => res.json(rates.published(req.query.q)));
+  app.get('/api/knowledge/regions', (_, res) => res.json((knowledge.current()?.regions || [])
+    .filter(region => region.region !== 'INTL').map(({name, currency}) => ({name, currency}))));
+  app.post('/api/quotes/:id/region', (req, res) => {
+    const row = quoteFor(req);
+    canEdit(row, req.user);
+    const region = knowledge.current()?.regions.find(item => item.name === req.body.country && item.region !== 'INTL');
+    validate(region, 'Choose a country from the pricing knowledge base.');
+    const data = JSON.parse(row.data);
+    validate(!data.items.length || (data.currency || 'INR') === region.currency,
+      'Start a new quotation to use a different currency.', 409);
+    data.knowledge = {...data.knowledge, region: region.region, country: region.name, needsReview: false};
+    if (!data.items.length) data.currency = region.currency;
+    saveQuote(row, data, JSON.parse(row.messages), req.body.revision);
+    res.json(viewQuote(quoteFor(req)));
+  });
 
   function addPublishedRate(row, user, {rate, version, quantity, revision, message}) {
     const current = JSON.parse(row.data);
+    validate((current.currency || 'INR') === 'INR', 'The rate workbook uses INR. Choose an INR draft to add these rates.', 409);
     const label = rate.description + ' / ' + rate.unit;
     const data = applyPatch(current, {items: [...current.items, {description: label.length <= 240 ? label : rate.description, quantity, rate: rate.rate}]});
     const messages = JSON.parse(row.messages);
@@ -278,7 +341,9 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     const message = requiredText(req.body.message, 10_000, 'Enter up to 10,000 characters.');
     const published = rates.published();
     const lookup = workbookRequest(message, published);
-    if (lookup) {
+    const explicitWorkbook = /\bfrom\s+(?:the\s+)?(?:rate\s+)?workbook\b/i.test(message) ||
+      published.rows.some(rate => message.toLowerCase().includes(rate.code.toLowerCase()));
+    if (lookup && explicitWorkbook) {
       if (lookup.rate) {
         addPublishedRate(row, req.user, {rate: lookup.rate, version: published.version, quantity: lookup.quantity, revision, message});
       } else {
@@ -288,16 +353,55 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
       }
       return res.json(viewQuote(quoteFor(req)));
     }
+    const current = JSON.parse(row.data);
+    const leadSignal = /\b(?:contact|email|phone|budget|timeline|requirements|lead|client|company)\b|@/i.test(message);
+    const base = knowledge.current();
+    const retrieved = retrieveQuotation(message, base, current);
+    if (retrieved) {
+      let data = current;
+      if (retrieved.context) data = {...data, knowledge: retrieved.context};
+      if (retrieved.item) {
+        data = applyPatch(data, {currency: retrieved.currency, items: [...data.items, retrieved.item]});
+      }
+      let followup = null;
+      if (retrieved.discovery?.length && activeChats < 3) {
+        activeChats += 1;
+        try {
+          followup = await chooseDiscoveryQuestion(message, retrieved.text, retrieved.discovery, env);
+        } finally {
+          activeChats -= 1;
+        }
+      }
+      const references = [...new Set([...(retrieved.sources || []), ...(followup ? [followup.ref] : [])])];
+      const reply = {
+        role: 'assistant', source: 'knowledge',
+        text: retrieved.text + (followup ? '\n\n' + followup.question : ''),
+        references, knowledgeVersion: base.version,
+      };
+      const messages = [...JSON.parse(row.messages), {role: 'user', text: message}, reply];
+      const leadPatch = current.client && leadSignal ? await leadDetails(message, env) : null;
+      transaction(() => {
+        saveQuote(row, data, messages, revision, leadPatch);
+        if (retrieved.item) activity(req.user, row.id, 'Knowledge base rate added', 'Knowledge version ' + base.version + ' · ' + retrieved.currency);
+      });
+      return res.json(viewQuote(quoteFor(req)));
+    }
+    if (lookup) {
+      const history = JSON.parse(row.messages);
+      history.push({role: 'user', text: message}, {role: 'assistant', text: lookup.text, source: 'workbook'});
+      saveQuote(row, current, history, revision);
+      return res.json(viewQuote(quoteFor(req)));
+    }
     validate(activeChats < 3, 'The assistant is busy. Try again in a moment.', 429);
     activeChats += 1;
     try {
-      const current = JSON.parse(row.data);
       const {data, source} = await extract(message, current, env);
       const pending = missing(data);
       const changed = JSON.stringify(current) !== JSON.stringify(data);
       const reply = (changed ? 'I updated the quotation.' : 'I found no changes to apply.') + ' ' +
         (pending.length ? 'Please provide ' + pending.join(', ') + '.' : 'All required details are present. Check the preview before submitting for review.');
-      saveQuote(row, data, [...JSON.parse(row.messages), {role: 'user', text: message}, {role: 'assistant', text: reply, source}], revision);
+      const leadPatch = data.client && leadSignal ? await leadDetails(message, env) : null;
+      saveQuote(row, data, [...JSON.parse(row.messages), {role: 'user', text: message}, {role: 'assistant', text: reply, source}], revision, leadPatch);
       res.json(viewQuote(quoteFor(req)));
     } finally {
       activeChats -= 1;
@@ -307,6 +411,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   app.post('/api/quotes/:id/workbook', express.raw({type: 'application/octet-stream', limit: '1mb'}), async (req, res) => {
     const row = quoteFor(req);
     canEdit(row, req.user);
+    validate((JSON.parse(row.data).currency || 'INR') === 'INR', 'Standard workbook imports use INR. Start an INR quotation before importing these rates.', 409);
     validate(Buffer.isBuffer(req.body) && req.body.length, 'Choose an .xlsx workbook.');
     const revision = Number(req.get('x-quote-revision'));
     validate(row.revision === revision, 'This quotation changed. Reload it and try again.', 409);
@@ -372,6 +477,12 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   app.use('/api/admin', (req, _, next) => {
     validate(req.user.role === 'admin', 'Administrator access required.', 403);
     next();
+  });
+
+  app.get('/api/admin/knowledge', (_, res) => res.json(knowledgeSummary(knowledge.current())));
+  app.post('/api/admin/knowledge', express.raw({type: 'application/octet-stream', limit: '1mb'}), async (req, res) => {
+    validate(Buffer.isBuffer(req.body), 'Choose an .xlsx knowledge workbook.');
+    res.status(201).json(knowledgeSummary(await knowledge.publish(req.body, req.query.name, req.user)));
   });
 
   app.get('/api/admin/rate-workbook', (_, res) => res.json(rates.adminView()));
@@ -507,5 +618,9 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const {app} = createApp();
   const port = Number(process.env.PORT || 8181);
-  app.listen(port, '127.0.0.1', () => console.log('P3Q Operations listening on loopback port ' + port));
+  app.listen(port, '127.0.0.1', () => {
+    const directory = resolve(process.env.DATA_DIR || './data');
+    scheduleSnapshots(directory, resolve(process.env.BACKUP_DIR || resolve(directory, '..', 'backups')));
+    console.log('P3Q Operations listening on loopback port ' + port);
+  });
 }

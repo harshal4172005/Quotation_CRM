@@ -2,13 +2,13 @@ import {maxRateRows, rateFields} from './rate-fields.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: []};
-const viewPaths = {quotes: '/quotation', admin: '/admin', workbook: '/admin/workbook', permissions: '/permissions', activity: '/activity'};
-const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null};
+const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: [], leads: [], lead: null, leadEvents: [], leadMembers: [], regions: []};
+const viewPaths = {quotes: '/quotation', leads: '/leads', admin: '/admin', workbook: '/admin/workbook', permissions: '/permissions', activity: '/activity'};
+const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null, knowledge: null};
 let signIn = null;
 const names = {pdf: 'PDF download', screenshot: 'Screenshot permission', recording: 'Recording permission'};
 const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
-const termLabels = {delivery: 'Delivery', validity: 'Validity', payment: 'Payment', notes: 'Notes'};
+const termLabels = {delivery: 'Delivery', validity: 'Validity', payment: 'Payment', deliverables: 'Deliverables', assumptions: 'Assumptions', exclusions: 'Exclusions', notes: 'Notes'};
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[character]);
 const initials = name => name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const status = value => '<span class="status ' + escape(value.toLowerCase().replaceAll(' ', '-')) + '">' + escape(value) + '</span>';
@@ -64,7 +64,19 @@ function auth() {
 }
 
 function brand() {
-  return '<div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span class="brand-copy"><strong>P3Q</strong><small>Operations</small></span></div>';
+  return '<span class="brand"><img class="brand-image" src="/p3q-mark.svg" alt="P3Q"><small>Operations</small></span>';
+}
+
+function paperBrand() {
+  return '<img class="paper-watermark" src="/p3q-mark.svg" alt="" aria-hidden="true">' +
+    '<span class="paper-brand"><img src="/p3q-mark.svg" alt="P3Q"></span>';
+}
+
+function footer() {
+  const ticker = 'Where idea meets innovation ✦ Build your ideas ✦ Product design · engineering · motion ✦ ';
+  return '<footer class="studio-footer"><div class="ticker" aria-hidden="true"><div><span>' + ticker + '</span><span>' + ticker +
+    '</span></div></div><div class="footer-links"><span>© 2026 P3Q</span><a href="mailto:connect@p3q.in">connect@p3q.in</a>' +
+    '<a href="tel:+919173676680">+91 9173676680</a><button data-action="top">Back to top ↑</button></div></footer>';
 }
 
 function navItem(view, glyph, label, count = 0) {
@@ -78,18 +90,18 @@ function render() {
   const {user} = state;
   const admin = user.role === 'admin';
   const pending = state.access.filter(row => row.status === 'Pending').length;
-  const titles = {quotes: 'Quotation Workspace', permissions: 'Permissions', activity: 'Activity log', admin: 'Administration', workbook: 'Rate workbook'};
-  const subtitles = {quotes: 'Build, review, and approve quotations with the company assistant.', permissions: 'Review access requests and current grants.', activity: 'Quotation, account, and access events.', admin: 'Review quotations and manage employee accounts.', workbook: 'Manage the Excel rates available to quotation staff.'};
-  app.innerHTML = '<div class="shell" data-menu="' + (state.menu ? 'open' : 'closed') + '"><aside class="sidebar">' + brand() +
-    '<nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
-    navItem('activity', '↝', 'Activity log') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav>' +
-    '<div class="profile"><div class="identity"><span class="avatar">' + escape(initials(user.name)) + '</span><div><strong class="small">' + escape(user.name) +
-    '</strong><span class="small muted">' + (admin ? 'Administrator' : 'Employee') + '</span></div></div><button class="quiet" data-action="logout">Sign out</button></div></aside>' +
-    '<main class="main"><header class="topbar"><div class="heading"><button class="mobile-menu quiet icon-button" data-action="menu" aria-label="Toggle menu">☰</button>' +
-    '<span class="heading-icon" aria-hidden="true">▤</span><div><h1>' + titles[state.view] + '</h1><p>' + subtitles[state.view] +
-    '</p></div></div>' + (state.view === 'quotes' ? '<span class="watermark-badge">● &nbsp; Watermarked previews</span>' : '') + '</header>' +
-    (state.view === 'quotes' ? workspace() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : state.view === 'workbook' ? rateWorkbookPage() : administration()) +
-    '</main></div><dialog id="dialog"></dialog>';
+  const titles = {quotes: 'Quotation studio.', leads: 'Lead register.', permissions: 'Access desk.', activity: 'Activity log.', admin: 'Admin desk.', workbook: 'Pricing library.'};
+  const subtitles = {quotes: 'Talk through the scope. Build the quote as you go.', leads: 'One client, every conversation. Keep the details together.', permissions: 'Review requests and active permissions.', activity: 'A record of workspace activity.', admin: 'Review quotes and manage accounts.', workbook: 'Maintain the rates and knowledge behind your quotes.'};
+  app.innerHTML = '<div class="shell" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
+    '<button class="mobile-menu" data-action="menu" aria-expanded="' + state.menu + '">Menu ' + (state.menu ? '×' : '☰') + '</button><div class="nav-group">' +
+    '<nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('leads', '◎', 'Leads') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
+    navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav>' +
+    '<div class="profile"><span>' + escape(user.name) + '</span><button data-action="logout">Sign out ↗</button></div></div></header>' +
+    '<main class="main"><header class="topbar"><div class="heading"><span class="eyebrow">P3Q · ' +
+    (state.view === 'quotes' ? 'Instant estimate, zero fluff' : 'Operations / ' + state.view) + '</span><h1>' + titles[state.view] + '</h1><p>' + subtitles[state.view] +
+    '</p></div>' + (state.view === 'quotes' ? '<span class="watermark-badge">● &nbsp; Watermarked previews</span>' : '') + '</header>' +
+    (state.view === 'quotes' ? workspace() : state.view === 'leads' ? leadPage() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : state.view === 'workbook' ? rateWorkbookPage() : administration()) +
+    '</main>' + footer() + '</div><dialog id="dialog"></dialog>';
   const thread = document.querySelector('.thread');
   if (thread) thread.scrollTop = thread.scrollHeight;
 }
@@ -100,13 +112,20 @@ function panel(title, body, extra = '') {
 
 function workspace() {
   const quote = state.quote;
-  const history = '<section class="panel history"><header class="panel-head"><h2>Quotation history</h2></header><div class="panel-body">' +
+  const history = '<details class="panel history"><summary><span class="index-num">00</span> Quotation index <span class="muted">↓</span></summary><div class="panel-body">' +
     '<label><span>Search quotations</span><input id="search" type="search" placeholder="Client or quotation number" value="' + escape(state.query) + '"></label><div class="history-list" id="history-list">' +
-    historyRows() + '</div></div></section>';
-  const panels = [['chat', 'Assistant'], ['history', 'History'], ['preview', 'Preview']].map(([id, label]) =>
+    historyRows() + '</div></div></details>';
+  const country = quote?.data.knowledge?.country || '';
+  const region = '<div class="region-bar"><div><span class="index-num">01</span><span class="eyebrow">Market / currency</span></div>' +
+    '<label class="region-picker"><span class="sr-only">Project country</span><select id="region-select" ' +
+    (quote && !editable(quote) ? 'disabled' : '') + '><option value="">Choose a country</option>' +
+    state.regions.map(item => '<option value="' + escape(item.name) + '" ' + (country === item.name ? 'selected' : '') + '>' +
+      escape(item.name + ' / ' + item.currency) + '</option>').join('') + '</select></label>' +
+    '<span class="region-note">Published regional rates</span></div>';
+  const panels = [['chat', 'Assistant'], ['preview', 'Preview']].map(([id, label]) =>
     '<button class="pane-' + id + '" data-pane="' + id + '" aria-pressed="' + (state.pane === id) + '">' + label + '</button>').join('');
-  return '<nav class="switcher" aria-label="Quotation views">' + panels + '</nav><div class="workspace" data-pane="' + state.pane + '">' +
-    history + thread(quote) + preview(quote) + '</div>';
+  return region + history + '<nav class="switcher" aria-label="Quotation views">' + panels + '</nav><div class="workspace" data-pane="' + state.pane + '">' +
+    thread(quote) + preview(quote) + '</div>';
 }
 
 function historyRows() {
@@ -127,23 +146,26 @@ function thread(quote) {
     const mine = message.role === 'user';
     return '<div class="message' + (mine ? ' mine' : '') + '"><span class="avatar">' + (mine ? escape(initials(state.user.name)) : 'P3Q') +
       '</span><div class="bubble"><p>' + escape(message.text) + '</p>' +
-      (message.source ? '<span class="small muted">' + escape({local:'Local extraction', workbook:'Published rate workbook', nvidia:'Nemotron', gemini:'Gemini', xai:'Grok', groq:'Groq'}[message.source]) + '</span>' : '') +
+      (message.source ? '<span class="small muted">' + escape({local:'Local extraction', workbook:'Published rate workbook', knowledge:'P3Q pricing knowledge · v' + message.knowledgeVersion, nvidia:'Nemotron', gemini:'Gemini', xai:'Grok', groq:'Groq'}[message.source]) + '</span>' : '') +
+      (message.references?.length ? '<details class="small muted"><summary>Source rows</summary><ul>' +
+        message.references.map(reference => '<li>' + escape(reference) + '</li>').join('') + '</ul></details>' : '') +
       '</div></div>';
   }).join('');
   const keys = !quote || editable(quote);
-  const suggestions = quote && editable(quote) && !quote.data.payment ?
+  const suggestions = !quote ? '<div class="controls suggestions"><button data-suggestion="What is the opening price for a corporate website in India?">Website pricing →</button>' +
+    '<button data-suggestion="What is the opening price for AI-02 in India?">AI scope →</button></div>' : quote && editable(quote) && !quote.data.payment ?
     '<div class="controls suggestions"><button data-suggestion="Payment terms: 50% advance, 50% before dispatch">50% advance</button><button data-suggestion="Payment terms: Net 30 days">Net 30 days</button></div>' : '';
-  return '<section class="panel chat"><header class="panel-head"><div><h2>Quotation Assistant</h2><span class="small muted">' +
+  return '<section class="panel chat"><header class="panel-head"><div><span class="eyebrow">02 / Conversation</span><h2>Quotation assistant</h2><span class="small muted">' +
     (quote ? escape(quote.number) + ' · Auto-save on' : 'New conversation') +
     '</span></div><button class="primary" data-action="new">＋ New quote</button></header>' +
-    '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">✦</span><div class="bubble"><h3>Tell me what quotation you need.</h3>' +
-    '<p>Describe a quotation or ask what’s included in a package from your published rate workbook.</p></div></div>' + chat +
+    '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What are we building?</h3>' +
+    '<p>Give me the brief. I’ll find the published rates and flag the details we still need.</p></div></div>' + chat +
     (quote && editable(quote) && quote.missing.length ? '<ul class="checklist" aria-label="Missing details">' + quote.missing.map(item => '<li>○ ' + escape(item) + '</li>').join('') + '</ul>' : '') +
     '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Describe the quotation or ask for a change…" required></textarea>' +
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
     '<button type="button" data-action="rate-picker">Published rates</button>' +
     (window.SpeechRecognition || window.webkitSpeechRecognition ? '<button type="button" data-action="mic" aria-label="Dictate a message">◉ Dictate</button>' : '') +
-    '<button class="primary push" ' + (state.busy ? 'disabled' : '') + '>' + (state.busy ? 'Working…' : 'Send ↗') + '</button></div></form>' :
+    '<button class="primary push send-button" ' + (state.busy ? 'disabled' : '') + '>' + (state.busy ? 'Calculating…' : 'Send ↗') + '</button></div></form>' :
     '<p class="empty panel-body">The quotation is ' + escape(quote.status.toLowerCase()) + '.</p>') + '</section>';
 }
 
@@ -153,14 +175,22 @@ function grant(quote, kind) {
 }
 
 function preview(quote) {
-  const heading = '<header class="panel-head"><h2>Live quotation preview</h2>' + (quote ? status(quote.status) : '') + '</header>';
-  if (!quote) return '<section class="panel preview">' + heading + '<div class="panel-body"><p class="empty">Start a quotation to see the client, line items, and totals here.</p></div></section>';
+  const heading = '<header class="panel-head"><div><span class="eyebrow">03 / Proposal</span><h2>Live quotation</h2></div>' + (quote ? status(quote.status) : '') + '</header>';
+  if (!quote) return '<section class="panel preview">' + heading + '<div class="panel-body"><article class="paper">' +
+    '<div class="paper-top">' + paperBrand() +
+    '<div class="paper-ref"><strong>QUOTATION</strong><br>Draft preview</div></div><h3>Project quotation</h3>' +
+    '<p class="empty">Your client, scope and investment will appear here as you build the quote.</p></article></div></section>';
   const {data, totals} = quote;
+  const currency = data.currency || 'INR';
+  const quoteMoney = currency === 'INR' ? money : new Intl.NumberFormat('en-IN', {style: 'currency', currency, currencyDisplay: 'code'});
   const editableByUser = editable(quote);
   const isAdmin = state.user.role === 'admin';
   const pdf = grant(quote, 'pdf');
-  const rows = data.items.map((item, index) => '<tr><td>' + escape(item.description) + '</td><td>' + item.quantity +
-    '</td><td>' + money.format(item.rate) + '</td><td>' + money.format(totals.lines[index] / 100) + '</td></tr>').join('');
+  const rows = data.items.map((item, index) => '<tr><td>' + escape(item.description) + (item.scope ? '<br>' + escape(item.scope) : '') + (item.billing === 'monthly' ? '<br>Monthly' : '') + '</td><td>' + item.quantity +
+    '</td><td>' + quoteMoney.format(item.rate) + '</td><td>' + quoteMoney.format(totals.lines[index] / 100) + '</td></tr>').join('');
+  const recurring = totals.monthly ? '<div><span>Monthly subtotal</span><span>' + quoteMoney.format(totals.monthly.subtotal / 100) +
+    '</span></div><div><span>Monthly tax</span><span>' + quoteMoney.format(totals.monthly.tax / 100) +
+    '</span></div><div class="total"><span>Monthly total</span><span>' + quoteMoney.format(totals.monthly.total / 100) + '</span></div>' : '';
   const actions = [
     editableByUser ? '<button data-action="edit">Edit details</button><button class="primary" data-action="submit" ' + (quote.missing.length ? 'disabled title="Complete the missing fields"' : '') + '>Request approval</button>' : '',
     isAdmin && quote.status === 'In review' ? '<button data-action="review-changes">Request changes</button><button class="primary" data-action="review-approve">Approve quotation</button>' : '',
@@ -170,13 +200,14 @@ function preview(quote) {
     '<button class="quiet" data-action="duplicate">Copy to new draft</button>',
   ].join('');
   return '<section class="panel preview">' + heading + '<div class="panel-body"><article class="paper" data-watermark="' +
-    escape(state.user.email) + ' · ' + escape(quote.number) + '"><div class="paper-top"><span class="paper-brand">P3Q</span><div class="paper-ref"><strong>QUOTATION</strong><br>' +
-    escape(quote.number) + '</div></div><strong>' + escape(data.client || 'Client pending') + '</strong><p class="paper-address">' + escape(data.address) +
+    escape(state.user.email) + ' · ' + escape(quote.number) + '"><div class="paper-top">' + paperBrand() + '<div class="paper-ref"><strong>QUOTATION</strong><br>' +
+    escape(quote.number) + '</div></div>' + (data.title ? '<h3>' + escape(data.title) + '</h3>' : '') + '<strong>' + escape(data.client || 'Client pending') + '</strong><p class="paper-address">' + escape(data.address) +
     '</p><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="4">Line items pending</td></tr>') + '</tbody></table><div class="totals"><div><span>Subtotal</span><span>' +
-    money.format(totals.subtotal / 100) + '</span></div><div><span>GST ' + (data.gst == null ? 'pending' : data.gst + '%') + '</span><span>' +
-    money.format(totals.tax / 100) + '</span></div><div class="total"><span>Total</span><span>' + money.format(totals.total / 100) +
-    '</span></div></div></article><dl class="terms">' + Object.entries(termLabels).map(([key, label]) =>
+    quoteMoney.format(totals.subtotal / 100) + '</span></div><div><span>' + (currency === 'INR' ? 'GST ' : 'Tax ') + (data.gst == null ? 'pending' : data.gst + '%') + '</span><span>' +
+    quoteMoney.format(totals.tax / 100) + '</span></div><div class="total"><span>' + (totals.monthly ? 'One-time total' : 'Total') + '</span><span>' + quoteMoney.format(totals.total / 100) +
+    '</span></div>' + recurring + '</div></article><dl class="terms">' + Object.entries(termLabels).filter(([key]) =>
+      ['delivery', 'validity', 'payment', 'notes'].includes(key) || data[key]).map(([key, label]) =>
       '<div><dt class="muted">' + label + '</dt><dd>' + escape(data[key] || (key === 'notes' ? '—' : 'Pending')) + '</dd></div>').join('') +
     '</dl>' + (quote.review ? '<p class="review-note"><strong>Review note</strong> · ' + escape(quote.review) + '</p>' : '') +
     '<div class="controls">' + actions + '</div><div class="policy"><h3>Access policy</h3><p>Employee PDF downloads require document-specific approval.</p>' +
@@ -232,6 +263,57 @@ function administration() {
       '<button class="primary">Create invitation</button></form>') + '</div></div>';
 }
 
+function leadPage() {
+  const lead = state.lead;
+  const admin = state.user.role === 'admin';
+  const list = state.leads.map(item => '<button class="lead-select ' + (lead?.id === item.id ? 'selected' : '') +
+    '" data-lead="' + item.id + '"><strong>' + escape(item.client) + '</strong><span class="small muted">' +
+    escape(item.owner_name || '') + '</span></button>').join('');
+  const sidebar = panel('Clients', '<form id="lead-create" class="stack"><label>Client or company name' +
+    '<input name="client" maxlength="160" required></label><button class="primary">Open or create lead</button></form>' +
+    '<div class="rows lead-list">' + (list || '<p class="empty">No leads yet.</p>') + '</div>');
+  if (!lead) return '<div class="dashboard">' + sidebar + panel('Lead assistant',
+    '<p>Create or select a client to start collecting information.</p>') +
+    (admin ? panel('Excel backup', '<a href="/api/leads/export">Download lead register (.xlsx)</a>') : '') + '</div>';
+  const events = state.leadEvents.map(event => '<div class="list-row"><div><strong>' + escape(event.name) +
+    ' · ' + escape(event.source) + '</strong><p>' + escape(event.message) + '</p><span class="small muted">' +
+    escape(event.created) + '</span></div></div>').join('');
+  const fields = Object.entries(lead.data.fields).map(([label, value]) => '<tr><th>' + escape(label) +
+    '</th><td>' + escape(value) + '</td></tr>').join('');
+  const contacts = lead.data.contacts.map(contact => '<tr>' + ['name','email','role','phone'].map(key =>
+    '<td>' + escape(contact[key] || '') + '</td>').join('') + '</tr>').join('');
+  const assistant = panel('Lead assistant · ' + lead.client,
+    '<p class="muted small">Add facts as you learn them. Name each contact separately. New labels become Excel columns.</p>' +
+    '<p><strong>Next question</strong> · ' + escape(state.leadQuestion || '') + '</p>' +
+    '<details><summary>Examples</summary><p>Contact: Priya Shah; Email: priya@example.com; Role: Operations</p>' +
+    '<p>Project: Online store; Area: Surat; Budget: INR 200000; Timeline: 6 weeks</p></details>' +
+    '<form id="lead-chat" class="stack"><label>Message<textarea name="message" maxlength="10000" required ' +
+    'placeholder="Record a conversation or answer the next question…"></textarea></label><button class="primary">Save and ask next question</button></form>');
+  const sheet = panel('Live lead sheet', '<div class="sheet-scroll"><table class="rate-sheet"><tbody>' +
+    (fields || '<tr><td>No project details yet.</td></tr>') + '</tbody></table></div><h3>Contacts</h3>' +
+    '<div class="sheet-scroll"><table class="rate-sheet"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Phone</th></tr></thead><tbody>' +
+    (contacts || '<tr><td colspan="4">No contacts yet.</td></tr>') + '</tbody></table></div>');
+  const sharing = admin ? panel('Access and backup', '<a href="/api/leads/export">Download lead register (.xlsx)</a>' +
+    '<form id="lead-share" class="stack"><label>Employee email<input name="email" type="email" required></label>' +
+    '<label>Access<select name="enabled"><option value="true">Grant</option><option value="false">Revoke</option></select></label>' +
+    '<button>Update access</button></form><p class="small muted">' +
+    state.leadMembers.map(member => escape(member.email)).join(' · ') + '</p>') : '';
+  return '<div class="dashboard">' + sidebar + assistant + sheet + sharing +
+    panel('Conversation history', '<div class="rows">' + (events || '<p class="empty">No conversations saved yet.</p>') + '</div>') + '</div>';
+}
+
+async function openLead(id) {
+  const result = await api('/leads/' + id + '/detail');
+  Object.assign(state, {lead: result.lead, leadQuestion: result.question, leadEvents: result.events, leadMembers: result.members});
+}
+
+async function loadLeads() {
+  state.leads = await api('/leads');
+  const id = state.leads.find(lead => lead.id === state.lead?.id)?.id || state.leads[0]?.id;
+  if (id) await openLead(id);
+  else Object.assign(state, {lead: null, leadEvents: [], leadMembers: [], leadQuestion: ''});
+}
+
 function rateWorkbookPage() {
   const {data, source, sheet, preview, dirty} = workbook;
   const label = data.publishedCount ? data.publishedCount + ' published rows · Version ' + data.publishedVersion : 'No published rates';
@@ -262,7 +344,13 @@ function rateWorkbookPage() {
     (data.sources.length ? '<label>Stored workbook<select id="rate-source-select">' + data.sources.map(item => '<option value="' + item.id + '"' +
       (item.id === source?.id ? ' selected' : '') + '>' + escape(item.name) + ' · ' + date(item.uploaded) + '</option>').join('') + '</select></label>' : '') +
     details + sourcePreview + '</div>';
-  return '<div class="dashboard rate-workbook">' + panel('Quotation rates', editor, '<span class="small muted">' + escape(label) + '</span>') +
+  const knowledge = workbook.knowledge;
+  const knowledgeStatus = knowledge ? escape(knowledge.name) + ' · Version ' + knowledge.version + ' · ' +
+    knowledge.services + ' services · ' + knowledge.regions + ' price regions · ' + knowledge.prices + ' opening prices' : 'No pricing knowledge workbook published.';
+  const knowledgePanel = panel('Pricing knowledge base', '<div class="stack"><p class="small muted">' + knowledgeStatus +
+    '</p><div><button data-action="knowledge-upload">Publish knowledge workbook (.xlsx)</button><input id="knowledge-file" type="file" accept=".xlsx" hidden></div>' +
+    '<p class="small muted">The assistant uses the service catalog, country router, and regional opening prices.</p></div>');
+  return '<div class="dashboard rate-workbook">' + knowledgePanel + panel('Quotation rates', editor, '<span class="small muted">' + escape(label) + '</span>') +
     panel('Excel workbook library', library) + '</div>';
 }
 
@@ -274,6 +362,12 @@ function updateRateWorkbook(data, sourceId = workbook.source?.id) {
   workbook.preview = null;
 }
 
+async function loadWorkbooks() {
+  const [rates, knowledge] = await Promise.all([api('/admin/rate-workbook'), api('/admin/knowledge')]);
+  updateRateWorkbook(rates);
+  workbook.knowledge = knowledge;
+}
+
 function markRateDirty() {
   workbook.dirty = true;
   const message = document.querySelector('#rate-dirty');
@@ -281,6 +375,7 @@ function markRateDirty() {
 }
 
 async function ratePicker() {
+  if ((state.quote?.data.currency || 'INR') !== 'INR') throw new Error('Use the pricing knowledge base for regional rates in this currency.');
   const catalog = await api('/rates');
   const form = modal('Published rates', '<label>Search by code, item, area, or project type<input id="published-rate-search" type="search"></label>' +
     '<label>Rate<select name="code" required></select></label><label>Quantity<input name="quantity" type="number" min=".001" max="10000" step=".001" value="1" required></label>' +
@@ -317,11 +412,11 @@ async function ratePicker() {
 
 async function refresh() {
   const admin = state.user.role === 'admin';
-  const [quotes, access, activity, reviews, users] = await Promise.all([
+  const [quotes, access, activity, reviews, users, regions] = await Promise.all([
     api('/quotes?q=' + encodeURIComponent(state.query)), api('/access'), api('/activity'),
-    admin ? api('/admin/reviews') : [], admin ? api('/admin/users') : [],
+    admin ? api('/admin/reviews') : [], admin ? api('/admin/users') : [], api('/knowledge/regions'),
   ]);
-  Object.assign(state, {quotes, access, activity, reviews, users});
+  Object.assign(state, {quotes, access, activity, reviews, users, regions});
 }
 
 async function openQuote(id, pane = 'chat') {
@@ -387,23 +482,27 @@ function itemRow(item = {}) {
   return '<div class="item-fields"><label>Description<input name="description" maxlength="240" required value="' + escape(item.description) +
     '"></label><label>Qty<input name="quantity" type="number" min=".001" max="10000" step=".001" required value="' + escape(item.quantity) +
     '"></label><label>Rate<input name="rate" type="number" min="0" max="1000000" step=".01" required value="' + escape(item.rate) +
-    '"></label><button type="button" data-action="remove-item" aria-label="Remove item">×</button></div>';
+    '"></label><label>Billing<select name="billing"><option value="once">One time</option><option value="monthly"' +
+    (item.billing === 'monthly' ? ' selected' : '') + '>Monthly</option></select></label><button type="button" data-action="remove-item" aria-label="Remove item">×</button>' +
+    '<label class="item-scope">Scope<textarea name="scope" maxlength="500" rows="2">' + escape(item.scope) + '</textarea></label></div>';
 }
 
 function edit() {
   const quote = state.quote;
-  const fields = [['client','Client'], ['address','Address'], ['delivery','Delivery'], ['validity','Validity'], ['payment','Payment']];
+  const fields = [['client','Client'], ['address','Address'], ['delivery','Delivery'], ['validity','Validity'], ['payment','Payment'], ['title','Proposal title']];
+  const extended = [['deliverables','Deliverables'], ['assumptions','Assumptions'], ['exclusions','Exclusions'], ['notes','Notes']];
   const form = modal('Edit quotation', '<div class="editor-grid">' + fields.map(([key, title]) =>
-    '<label>' + title + '<input name="' + key + '" value="' + escape(quote.data[key]) + '" maxlength="240"></label>').join('') +
-    '<label>GST (%)<input name="gst" type="number" min="0" max="100" step=".01" value="' + escape(quote.data.gst) + '"></label></div>' +
-    '<label>Notes<textarea maxlength="1200" name="notes">' + escape(quote.data.notes) + '</textarea></label><h3>Line items</h3>' +
+    '<label>' + title + '<input name="' + key + '" value="' + escape(quote.data[key]) + '" maxlength="' + (key === 'title' ? '100' : '240') + '"></label>').join('') +
+    '<label>' + ((quote.data.currency || 'INR') === 'INR' ? 'GST' : 'Tax') + ' (%)<input name="gst" type="number" min="0" max="100" step=".01" value="' + escape(quote.data.gst) + '"></label></div>' +
+    '<details><summary>Proposal details</summary><div class="stack">' + extended.map(([key, label]) => '<label>' + label + '<textarea maxlength="1200" name="' + key + '">' +
+      escape(quote.data[key]) + '</textarea></label>').join('') + '</div></details><h3>Line items</h3>' +
     '<div class="stack" id="editor-items">' + quote.data.items.map(itemRow).join('') + '</div><div><button type="button" data-action="add-item">＋ Add item</button></div>', 'Save details');
   form.handleSubmit = async () => {
     const values = Object.fromEntries(new FormData(form));
-    const data = Object.fromEntries([...fields, ['notes']].map(([key]) => [key, values[key]]));
+    const data = Object.fromEntries([...fields, ...extended].map(([key]) => [key, values[key]]));
     data.gst = values.gst === '' ? null : Number(values.gst);
     data.items = [...form.querySelectorAll('.item-fields')].map(row =>
-      Object.fromEntries([...row.querySelectorAll('input')].map(input => [input.name, input.value])));
+      Object.fromEntries([...row.querySelectorAll('input,select,textarea')].map(input => [input.name, input.value])));
     state.quote = await api('/quotes/' + quote.id, {method: 'PATCH', data: {data, revision: quote.revision}});
     await refresh();
     render();
@@ -433,6 +532,11 @@ async function click(button) {
     if (state.view === 'workbook') workbook.dirty = false;
     setView(view);
     await refresh();
+    if (view === 'leads') await loadLeads();
+    return render();
+  }
+  if (button.dataset.lead) {
+    await openLead(button.dataset.lead);
     return render();
   }
   if (pane) {
@@ -484,12 +588,13 @@ async function click(button) {
     return render();
   }
   if (action === 'open-workbook') {
-    updateRateWorkbook(await api('/admin/rate-workbook'));
+    await loadWorkbooks();
     setView('workbook');
     return render();
   }
   if (action === 'rate-picker') return ratePicker();
   if (action === 'rate-upload') return document.querySelector('#rate-upload-file').click();
+  if (action === 'knowledge-upload') return document.querySelector('#knowledge-file').click();
   if (action === 'rate-add') {
     if (workbook.data.rows.length >= maxRateRows) throw new Error('The rate sheet has reached its row limit.');
     workbook.data.rows.push({});
@@ -533,8 +638,10 @@ async function click(button) {
   if (action === 'menu') {
     state.menu = !state.menu;
     document.querySelector('.shell').dataset.menu = state.menu ? 'open' : 'closed';
+    button.setAttribute('aria-expanded', String(state.menu));
     return;
   }
+  if (action === 'top') return window.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
   if (action === 'attach') return document.querySelector('#attachment').click();
   if (action === 'mic') {
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -616,6 +723,24 @@ app.addEventListener('submit', async event => {
       await loadWorkspace();
     } else if (form.id === 'compose') {
       await send(values.message);
+    } else if (form.id === 'lead-create') {
+      const lead = await api('/leads', {method: 'POST', data: values});
+      state.lead = lead;
+      await loadLeads();
+      render();
+    } else if (form.id === 'lead-chat') {
+      const lead = state.lead;
+      const result = await api('/leads/' + lead.id + '/chat', {method: 'POST', data: {message: values.message, revision: lead.revision}});
+      Object.assign(state, {lead: result.lead, leadQuestion: result.question, leadEvents: result.events});
+      state.leads = await api('/leads');
+      render();
+      toast('Lead details saved.');
+    } else if (form.id === 'lead-share') {
+      state.leadMembers = await api('/leads/' + state.lead.id + '/members', {
+        method: 'POST', data: {email: values.email, enabled: values.enabled === 'true'},
+      });
+      render();
+      toast('Lead access updated.');
     } else if (form.id === 'dialog-form') {
       if (form.handleSubmit) await form.handleSubmit(values);
       else document.querySelector('#dialog').close();
@@ -633,6 +758,39 @@ app.addEventListener('submit', async event => {
 });
 
 app.addEventListener('change', async event => {
+  if (event.target.id === 'region-select') {
+    const country = event.target.value;
+    if (!country) return;
+    try {
+      if (!state.quote) await createQuote();
+      state.quote = await api('/quotes/' + state.quote.id + '/region', {
+        method: 'POST', data: {country, revision: state.quote.revision},
+      });
+      render();
+      toast('Market selected.');
+    } catch (error) {
+      render();
+      toast(error.message);
+    }
+    return;
+  }
+  if (event.target.id === 'knowledge-file') {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      if (!/\.xlsx$/i.test(file.name) || file.size > 1_048_576) throw new Error('Choose an .xlsx file up to 1 MB.');
+      workbook.knowledge = await api('/admin/knowledge?name=' + encodeURIComponent(file.name), {
+        method: 'POST', raw: file, headers: {'Content-Type': 'application/octet-stream'},
+      });
+      render();
+      toast('Quotation knowledge published.');
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      event.target.value = '';
+    }
+    return;
+  }
   if (event.target.id === 'rate-source-select') {
     workbook.source = workbook.data.sources.find(item => item.id === Number(event.target.value));
     workbook.sheet = workbook.source.sheets[0].name;
@@ -744,7 +902,8 @@ async function loadWorkspace() {
   if (['admin', 'workbook'].includes(view) && state.user.role !== 'admin') view = 'quotes';
   setView(view, {replace: true});
   await refresh();
-  if (view === 'workbook') updateRateWorkbook(await api('/admin/rate-workbook'));
+  if (view === 'workbook') await loadWorkbooks();
+  if (view === 'leads') await loadLeads();
   if (view === 'quotes' && !state.quote && state.quotes.length) state.quote = await api('/quotes/' + state.quotes[0].id);
   render();
 }
