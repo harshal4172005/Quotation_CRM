@@ -3,6 +3,7 @@ import {maxRateRows, rateFields} from './rate-fields.js';
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
 const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: []};
+const viewPaths = {quotes: '/quotation', admin: '/admin', workbook: '/admin/workbook', permissions: '/permissions', activity: '/activity'};
 const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null};
 const names = {pdf: 'PDF download', screenshot: 'Screenshot permission', recording: 'Recording permission'};
 const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
@@ -38,20 +39,21 @@ async function api(url, {method = 'GET', data, raw, headers = {}} = {}) {
 }
 
 function auth() {
-  const admin = location.pathname === '/admin/login';
+  const admin = location.pathname.startsWith('/admin');
   const mode = new URLSearchParams(location.search).get('mode');
   const setup = admin && mode === 'setup';
-  const activate = !admin && mode === 'activate';
-  const title = setup ? 'Set up administrator' : activate ? 'Activate employee account' : admin ? 'Administrator sign in' : 'Employee sign in';
+  const activate = mode === 'activate';
+  const title = setup ? 'Set up administrator' : activate ? 'Activate ' + (admin ? 'administrator' : 'employee') + ' account' : admin ? 'Administrator sign in' : 'Employee sign in';
   app.innerHTML = '<main class="auth"><section class="auth-card">' + brand() +
     '<div><h1>' + title + '</h1><p>Sign in to the P3Q quotation workspace.</p></div>' +
     '<form id="auth-form" data-action="' + (setup ? 'setup' : activate ? 'activate' : 'login/' + (admin ? 'admin' : 'employee')) + '">' +
     (setup ? '<label>Name<input name="name" autocomplete="name" required maxlength="100"></label>' : '') +
+    (activate ? '<input type="hidden" name="role" value="' + (admin ? 'admin' : 'employee') + '">' : '') +
     (!activate ? '<label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>' : '') +
     (setup || activate ? '<label>' + (setup ? 'Setup code' : 'Invitation code') + '<input name="token" autocomplete="off" required maxlength="100"></label>' : '') +
     '<label>Password<input name="password" type="password" autocomplete="' + (setup || activate ? 'new-password" minlength="14' : 'current-password') + '" maxlength="128" required></label>' +
     '<button class="primary">' + (setup || activate ? 'Create password' : 'Sign in') + '</button></form>' +
-    '<div class="auth-links">' + (admin ? '<a href="/login">Employee sign in</a>' : '<a href="/admin/login">Administrator sign in</a><a href="/login?mode=activate">Activate invitation</a>') +
+    '<div class="auth-links">' + (admin ? '<a href="/login">Employee sign in</a><a href="/admin/login?mode=activate">Activate invitation</a>' : '<a href="/admin/login">Administrator sign in</a><a href="/login?mode=activate">Activate invitation</a>') +
     '</div></section></main>';
 }
 
@@ -205,15 +207,23 @@ function activity() {
 function administration() {
   const reviews = state.reviews.map(row => '<div class="list-row"><div><strong>' + escape(row.number) + '</strong><p class="muted">' +
     escape(row.client) + ' · ' + escape(row.name) + '</p></div><button data-quote="' + row.id + '">Review</button></div>').join('');
-  const users = state.users.map(user => '<div class="list-row"><div><strong>' + escape(user.name) + '</strong><p class="muted">' + escape(user.email) +
-    ' · ' + (user.role === 'admin' ? 'Administrator' : !user.active ? 'Disabled' : user.activated ? 'Employee' : 'Invitation pending') + '</p></div>' +
-    (user.role === 'employee' ? '<button data-user="' + user.id + '" data-active="' + !user.active + '">' + (user.active ? 'Disable' : 'Enable') + '</button>' : '') + '</div>').join('');
+  const users = state.users.map(user => {
+    const role = user.role === 'admin' ? 'Administrator' : 'Employee';
+    const accountStatus = !user.active ? ' · Disabled' : !user.activated ? ' · Invitation pending' : '';
+    const actions =
+      (user.role === 'employee' ? '<button data-user="' + user.id + '" data-active="' + !user.active + '">' + (user.active ? 'Disable' : 'Enable') + '</button>' : '') +
+      (user.id !== state.user.id ? '<button data-remove-user="' + user.id + '">Remove</button>' : '');
+    return '<div class="list-row"><div><strong>' + escape(user.name) + '</strong><p class="muted">' + escape(user.email) +
+      ' · ' + role + accountStatus + '</p></div><div class="controls">' + actions + '</div></div>';
+  }).join('');
   return '<div class="dashboard">' + panel('Rate workbook', '<p class="muted small">Upload an Excel workbook or maintain a rate sheet in the workspace.</p>',
     '<button class="primary" data-action="open-workbook">Manage workbook</button>') +
     panel('Quotations awaiting review', '<div class="rows">' + (reviews || '<p class="empty">No quotations are awaiting review.</p>') +
     '</div>') + '<div class="admin-grid">' + panel('Employees and administrators', '<div class="rows">' + users + '</div>') +
-    panel('Invite employee', '<form id="invite-form" class="stack"><label>Full name<input name="name" maxlength="100" required></label>' +
-      '<label>Work email<input type="email" name="email" maxlength="254" required></label><button class="primary">Create invitation</button></form>') + '</div></div>';
+    panel('Invite an account', '<form id="invite-form" class="stack"><label>Full name<input name="name" maxlength="100" required></label>' +
+      '<label>Work email<input type="email" name="email" maxlength="254" required></label>' +
+      '<label>Role<select name="role"><option value="employee">Employee</option><option value="admin">Administrator</option></select></label>' +
+      '<button class="primary">Create invitation</button></form>') + '</div></div>';
 }
 
 function rateWorkbookPage() {
@@ -306,8 +316,18 @@ async function refresh() {
 
 async function openQuote(id, pane = 'chat') {
   state.quote = await api('/quotes/' + id);
-  Object.assign(state, {view: 'quotes', pane, menu: false});
+  setView('quotes');
+  state.pane = pane;
   render();
+}
+
+function setView(view, {replace = false} = {}) {
+  Object.assign(state, {view, menu: false});
+  const path = viewPaths[view];
+  if (path !== location.pathname || location.search) {
+    if (replace) history.replaceState({}, '', path);
+    else history.pushState({}, '', path);
+  }
 }
 
 async function createQuote(source) {
@@ -391,7 +411,7 @@ async function click(button) {
   if (view) {
     if (state.view === 'workbook' && workbook.dirty && !confirm('Leave the rate workbook without saving your changes?')) return;
     if (state.view === 'workbook') workbook.dirty = false;
-    Object.assign(state, {view, menu: false});
+    setView(view);
     await refresh();
     return render();
   }
@@ -425,6 +445,19 @@ async function click(button) {
     await refresh();
     return render();
   }
+  if (button.dataset.removeUser) {
+    const account = state.users.find(row => row.id === button.dataset.removeUser);
+    if (!account) return;
+    const form = modal('Remove account', '<p class="small muted">Remove ' + escape(account.name) +
+      ' from P3Q Operations? This revokes sign-in, sessions, and permissions. Quotation history remains available to administrators.</p>', 'Remove account');
+    form.handleSubmit = async () => {
+      await api('/admin/users/' + account.id, {method: 'DELETE'});
+      await refresh();
+      render();
+      toast('Account removed.');
+    };
+    return;
+  }
   if (button.dataset.rateRemove !== undefined) {
     workbook.data.rows.splice(Number(button.dataset.rateRemove), 1);
     markRateDirty();
@@ -432,7 +465,7 @@ async function click(button) {
   }
   if (action === 'open-workbook') {
     updateRateWorkbook(await api('/admin/rate-workbook'));
-    state.view = 'workbook';
+    setView('workbook');
     return render();
   }
   if (action === 'rate-picker') return ratePicker();
@@ -549,7 +582,6 @@ app.addEventListener('submit', async event => {
   try {
     if (form.id === 'auth-form') {
       state.user = await api('/' + form.dataset.action, {method: 'POST', data: values});
-      history.replaceState({}, '', '/');
       await loadWorkspace();
     } else if (form.id === 'compose') {
       await send(values.message);
@@ -560,8 +592,11 @@ app.addEventListener('submit', async event => {
       const result = await api('/admin/invite', {method: 'POST', data: values});
       await refresh();
       render();
-      modal('Employee invitation', '<p class="small muted">Share this one-time code privately. It expires in 24 hours.</p>' +
-        '<label>Activation code<input readonly value="' + escape(result.invite) + '"></label><a href="/login?mode=activate" target="_blank" rel="noopener">Employee activation page</a>');
+      const adminInvite = result.role === 'admin';
+      modal(adminInvite ? 'Administrator invitation' : 'Employee invitation',
+        '<p class="small muted">Share this one-time code privately. It expires in 24 hours.</p>' +
+        '<label>Activation code<input readonly value="' + escape(result.invite) + '"></label><a href="' +
+        (adminInvite ? '/admin/login' : '/login') + '?mode=activate" target="_blank" rel="noopener">Open activation page</a>');
     }
   } catch (error) {
     toast(error.message);
@@ -676,9 +711,15 @@ app.addEventListener('paste', event => {
 });
 
 async function loadWorkspace() {
+  const path = location.pathname.replace(/\/$/, '') || '/';
+  let view = Object.keys(viewPaths).find(key => viewPaths[key] === path);
+  if (!view) view = state.user.role === 'admin' && path === '/admin/login' ? 'admin' : 'quotes';
+  if (['admin', 'workbook'].includes(view) && state.user.role !== 'admin') view = 'quotes';
+  setView(view, {replace: true});
   await refresh();
-  if (state.quotes.length) await openQuote(state.quotes[0].id);
-  else render();
+  if (view === 'workbook') updateRateWorkbook(await api('/admin/rate-workbook'));
+  if (view === 'quotes' && !state.quote && state.quotes.length) state.quote = await api('/quotes/' + state.quotes[0].id);
+  render();
 }
 
 async function start() {
@@ -704,4 +745,8 @@ setInterval(async () => {
     // Polling is best effort. Active requests display their own errors.
   }
 }, 20_000);
+window.addEventListener('popstate', () => {
+  if (state.user) loadWorkspace().catch(error => toast(error.message));
+  else auth();
+});
 start();

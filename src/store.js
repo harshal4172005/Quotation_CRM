@@ -30,6 +30,9 @@ export function openStore(directory) {
     CREATE TABLE IF NOT EXISTS invites (
       hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS removed_users (
+      user_id TEXT PRIMARY KEY REFERENCES users(id), removed_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
     );

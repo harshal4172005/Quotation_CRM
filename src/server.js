@@ -11,7 +11,7 @@ import {makePdf, readWorkbook} from './documents.js';
 import {rateWorkbook} from './rate-workbook.js';
 
 const accessKinds = ['pdf', 'screenshot', 'recording'];
-const routes = ['/', '/login', '/admin/login'];
+const routes = ['/quotation', '/login', '/admin', '/admin/login', '/admin/workbook', '/permissions', '/activity'];
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const day = 86_400_000;
 
@@ -71,6 +71,7 @@ export function createApp(env = process.env) {
   });
   app.use(express.json({limit: '250kb'}));
   app.use(express.static(publicDir, {index: false}));
+  app.get('/', (_, res) => res.redirect('/quotation'));
   app.get(routes, (_, res) => res.sendFile('index.html', {root: publicDir}));
   app.get('/api/health', (_, res) => res.json({status: get('SELECT 1 AS up').up ? 'ok' : 'unavailable'}));
 
@@ -106,15 +107,17 @@ export function createApp(env = process.env) {
   });
 
   app.post('/api/activate', authenticationLimit, (req, res) => {
-    const code = requiredText(req.body.token, 100, 'Enter the employee invitation code.');
+    const code = requiredText(req.body.token, 100, 'Enter the invitation code.');
+    const role = req.body.role ?? 'employee';
+    validate(['employee', 'admin'].includes(role), 'Choose a sign-in portal.');
     let user;
     transaction(() => {
       const hash = digest(code);
-      user = get('SELECT users.* FROM invites JOIN users ON users.id = invites.user_id WHERE hash = ? AND expires > ? AND active = 1', hash, Date.now());
+      user = get('SELECT users.* FROM invites JOIN users ON users.id = invites.user_id WHERE hash = ? AND expires > ? AND active = 1 AND role = ?', hash, Date.now(), role);
       validate(user && !user.password, 'Invitation is invalid or expired.', 403);
       run('UPDATE users SET password = ? WHERE id = ?', newPassword(req.body.password), user.id);
       run('DELETE FROM invites WHERE user_id = ?', user.id);
-      activity(user, null, 'Employee account activated');
+      activity(user, null, role === 'admin' ? 'Administrator account activated' : 'Employee account activated');
     });
     session(res, user);
   });
@@ -351,38 +354,60 @@ export function createApp(env = process.env) {
   });
 
   app.get('/api/admin/users', (_, res) =>
-    res.json(all('SELECT id, name, email, role, active, (password IS NOT NULL) AS activated FROM users ORDER BY name')));
+    res.json(all('SELECT id, name, email, role, active, (password IS NOT NULL) AS activated FROM users WHERE id NOT IN (SELECT user_id FROM removed_users) ORDER BY name')));
 
   app.post('/api/admin/invite', (req, res) => {
     const {name, email} = account(req.body);
+    const role = req.body.role ?? 'employee';
+    validate(['admin', 'employee'].includes(role), 'Choose a valid role.');
+    validate(!email.endsWith('@removed.p3q.invalid'), 'Use your work email.');
     const prior = get('SELECT * FROM users WHERE email = ?', email);
-    validate(!prior || (prior.role === 'employee' && prior.active && !prior.password), 'An account already uses this email.', 409);
+    validate(!prior || (prior.role === role && prior.active && !prior.password), 'An account already uses this email.', 409);
     const id = prior?.id || randomUUID();
     const invite = token();
     transaction(() => {
-      if (!prior) run("INSERT INTO users (id,name,email,role) VALUES (?,?,?,'employee')", id, name, email);
+      if (!prior) run('INSERT INTO users (id,name,email,role) VALUES (?,?,?,?)', id, name, email, role);
       else run('UPDATE users SET name = ? WHERE id = ?', name, id);
       run('DELETE FROM invites WHERE user_id = ?', id);
       run('INSERT INTO invites VALUES (?,?,?)', digest(invite), id, Date.now() + day);
-      activity(req.user, null, 'Employee invited', email);
+      activity(req.user, null, role === 'admin' ? 'Administrator invited' : 'Employee invited', email);
     });
-    res.status(201).json({invite});
+    res.status(201).json({invite, role});
   });
 
+  function revokeAccountAccess(id) {
+    run('DELETE FROM sessions WHERE user_id = ?', id);
+    run('DELETE FROM invites WHERE user_id = ?', id);
+    run("UPDATE access SET status = 'Revoked', expires = NULL WHERE user_id = ? AND status IN ('Approved','Pending')", id);
+  }
+
   app.post('/api/admin/users/:id/status', (req, res) => {
-    const user = get("SELECT * FROM users WHERE id = ? AND role = 'employee'", req.params.id);
+    const user = get("SELECT * FROM users WHERE id = ? AND role = 'employee' AND id NOT IN (SELECT user_id FROM removed_users)", req.params.id);
     validate(user, 'Employee not found.', 404);
     validate(typeof req.body.active === 'boolean', 'Choose whether the employee is active.');
     transaction(() => {
       run('UPDATE users SET active = ? WHERE id = ?', Number(req.body.active), user.id);
-      if (!req.body.active) {
-        run('DELETE FROM sessions WHERE user_id = ?', user.id);
-        run('DELETE FROM invites WHERE user_id = ?', user.id);
-        run("UPDATE access SET status = 'Revoked', expires = NULL WHERE user_id = ? AND status IN ('Approved','Pending')", user.id);
-      }
+      if (!req.body.active) revokeAccountAccess(user.id);
       activity(req.user, null, req.body.active ? 'Employee enabled' : 'Employee disabled', user.email);
     });
     res.json({active: req.body.active});
+  });
+
+  app.delete('/api/admin/users/:id', (req, res) => {
+    transaction(() => {
+      const user = get('SELECT * FROM users WHERE id = ? AND id NOT IN (SELECT user_id FROM removed_users)', req.params.id);
+      validate(user, 'Account not found.', 404);
+      validate(user.id !== req.user.id, 'Another active administrator must remove your account.', 409);
+      if (user.role === 'admin' && user.active && user.password) {
+        const other = get("SELECT 1 FROM users WHERE role = 'admin' AND active = 1 AND password IS NOT NULL AND id <> ?", user.id);
+        validate(other, 'The workspace must have an active administrator.', 409);
+      }
+      revokeAccountAccess(user.id);
+      run('UPDATE users SET active = 0, password = NULL, email = ? WHERE id = ?', user.id + '@removed.p3q.invalid', user.id);
+      run('INSERT INTO removed_users (user_id) VALUES (?)', user.id);
+      activity(req.user, null, user.role === 'admin' ? 'Administrator removed' : 'Employee removed', user.email);
+    });
+    res.status(204).end();
   });
 
   app.use((_, res) => res.status(404).json({error: 'Not found.'}));

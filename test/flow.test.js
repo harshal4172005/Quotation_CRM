@@ -109,6 +109,25 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal((await call(library + '/publish', {revision: publication.body.revision, enabled: false}, admin.cookie)).status, 200);
     assert.equal((await call('/quotes/' + second.id + '/rate', selection, employee.cookie)).status, 409);
     assert.equal((await call('/quotes/' + second.id, undefined, employee.cookie)).body.data.items[0].rate, 18500);
+
+    const adminInvite = await call('/admin/invite', {name: 'Second Admin', email: 'second@example.test', role: 'admin'}, admin.cookie);
+    assert.equal(adminInvite.status, 201);
+    assert.equal((await call('/activate', {token: adminInvite.body.invite, password})).status, 403);
+    const secondAdmin = await call('/activate', {token: adminInvite.body.invite, password, role: 'admin'});
+    assert.equal(secondAdmin.status, 200);
+    assert.equal(secondAdmin.body.role, 'admin');
+    assert.equal((await call('/admin/users/' + secondAdmin.body.id, undefined, secondAdmin.cookie, 'DELETE')).status, 409);
+    assert.equal((await call('/admin/users/' + employee.body.id, undefined, secondAdmin.cookie, 'DELETE')).status, 204);
+    assert.equal((await call('/me', undefined, employee.cookie)).status, 401);
+    assert.equal((await call('/admin/users/' + employee.body.id + '/status', {active: true}, admin.cookie)).status, 404);
+    assert.equal((await call(quote, undefined, secondAdmin.cookie)).status, 200);
+    assert.equal((await call('/admin/users/' + admin.body.id, undefined, secondAdmin.cookie, 'DELETE')).status, 204);
+    assert.equal((await call('/me', undefined, admin.cookie)).status, 401);
+    assert.deepEqual((await call('/admin/users', undefined, secondAdmin.cookie)).body.map(user => user.id), [secondAdmin.body.id]);
+    const replacement = await call('/admin/invite', {name: 'Replacement', email: 'sales@example.test'}, secondAdmin.cookie);
+    assert.equal(replacement.status, 201);
+    const newEmployee = await call('/activate', {token: replacement.body.invite, password});
+    assert.equal((await call(quote, undefined, newEmployee.cookie)).status, 404);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

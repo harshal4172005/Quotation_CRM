@@ -2,10 +2,10 @@
 set -euo pipefail
 umask 077
 base=/opt/quotation-crm
-host=quotations.140.245.195.222.sslip.io
+host=p3q.140.245.195.222.sslip.io
 site=/etc/nginx/sites-available/quotation-crm
 service=p3q-quotation.service
-cert=/etc/letsencrypt/live/quotation-crm
+cert=/etc/letsencrypt/live/p3q-operations
 [[ -f "$base/.quotation-owned" && -f "$base/.env" && -L "$base/current" && ! -L "$base/data" ]]
 [[ "$(readlink /etc/nginx/sites-enabled/quotation-crm)" == "$site" ]]
 sudo test -s "$cert/fullchain.pem"
@@ -38,7 +38,7 @@ if [[ -f "$base/runtime/app.pid" ]]; then
 fi
 
 sudo chown -R p3q-quotation:p3q-quotation "$base/data"
-sed -E 's@^PUBLIC_ORIGIN=.*$@PUBLIC_ORIGIN=https://quotations.140.245.195.222.sslip.io@' "$base/.env" > "$base/runtime/env-next"
+sed -E "s@^PUBLIC_ORIGIN=.*$@PUBLIC_ORIGIN=https://$host@" "$base/.env" > "$base/runtime/env-next"
 grep -Fxq "PUBLIC_ORIGIN=https://$host" "$base/runtime/env-next"
 mv -Tf "$base/runtime/env-next" "$base/.env"
 sudo systemctl restart "$service"
