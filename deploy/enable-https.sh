@@ -56,5 +56,9 @@ if ! sudo nginx -t; then
   exit 1
 fi
 sudo systemctl reload nginx
+for _ in {1..15}; do
+  if curl --resolve "$host:443:127.0.0.1" -fsS "https://$host/api/health" >/dev/null 2>&1; then break; fi
+  sleep .3
+done
 curl --resolve "$host:443:127.0.0.1" -fsS "https://$host/api/health"
 printf '\nPublic origin: https://%s/\n' "$host"
