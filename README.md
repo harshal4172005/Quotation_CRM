@@ -15,6 +15,10 @@ Install Node.js 22.13 or later and run `npm ci`, `npm test`, and `npm start`. Th
 
 The assistant uses configured providers in order and falls back to local extraction for common input patterns. Configured providers receive the current quotation and the message being processed. Manual editing is available for all quotation fields.
 
+The quotation assistant uses NVIDIA Nemotron first when configured. It matches project scope to published regional prices, proposes starting estimates and asks for missing scope details. For Shopify, it separates storefront and payment integration and flags bespoke theme work for review. Suggested commercial terms require explicit acceptance. Provider calls have time limits and the catalog rules remain available if the model is slow.
+
+The quotation page includes conversation history, a focused chat composer and a live proposal preview. On smaller screens, use the tabs to switch between them.
+
 ## Permanent rate workbook
 
 - Open **Admin → Manage workbook** to create and maintain the shared quotation rate sheet. Add rows or paste cells from Excel, then save the draft. Each row needs a unique **Code**, **Description**, **Unit**, and **Rate** in INR. **Area** and **Project type** are optional search fields.
@@ -31,6 +35,8 @@ Open **Admin → Invite an account**, then enter a name and email and choose Emp
 In **Admin → Manage workbook → Pricing knowledge base**, publish the P3Q pricing workbook. The importer extracts active service scope, regional opening prices, country routing and discovery questions. Private pricing fields and workbook instructions are excluded from the live index. An upload replaces the active retrieval version after successful validation.
 
 In the quotation assistant, ask “What is the opening price for a corporate website in India?” The answer cites worksheet rows. Type “Add 1 WEB-01 from knowledge base” to add the exact opening price in the selected currency. Different currencies require separate drafts. Monthly services appear under a separate total. Complex or unmapped pricing can be reviewed manually before quoting.
+
+The pricing workspace lists imported services and regional prices. Administrators can search and filter prices, edit rates and publish a new version. Existing quotation line items retain their saved rates. Upload a validated workbook to replace the knowledge base with a new version.
 
 Use **Edit details → Proposal details** to enter deliverables, assumptions and exclusions for the branded PDF. The PDF includes the quotation's own commercial terms and an acceptance area.
 

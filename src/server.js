@@ -6,13 +6,14 @@ import {readFileSync, realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {applyPatch, blankQuote, missing, totals} from './quote.js';
 import {openStore, digest, token, passwordHash} from './store.js';
-import {chooseDiscoveryQuestion, extract} from './assistant.js';
+import {extract} from './assistant.js';
 import {makePdf, readWorkbook} from './documents.js';
 import {rateWorkbook} from './rate-workbook.js';
 import {workbookRequest} from './rate-chat.js';
 import {knowledgeStore, knowledgeSummary} from './knowledge-base.js';
 import {retrieveQuotation} from './knowledge-chat.js';
-import {leadRegister, leadDetails, nextLeadQuestion} from './leads.js';
+import {leadRegister, leadDetails, localDetails, nextLeadQuestion} from './leads.js';
+import {quoteMaster} from './quote-master.js';
 import {createMailer} from './mail.js';
 import {scheduleSnapshots} from './backup.js';
 
@@ -356,6 +357,21 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     const current = JSON.parse(row.data);
     const leadSignal = /\b(?:contact|email|phone|budget|timeline|requirements|lead|client|company)\b|@/i.test(message);
     const base = knowledge.current();
+    validate(activeChats < 3, 'The assistant is busy. Try again in a moment.', 429);
+    activeChats++;
+    let master;
+    try {
+      master = await quoteMaster(message, base, current, env);
+    } finally {
+      activeChats--;
+    }
+    if (master) {
+      const reply = {role: 'assistant', source: 'quote-master', model: master.model, text: master.text,
+        references: master.sources, knowledgeVersion: base.version};
+      saveQuote(row, master.data, [...JSON.parse(row.messages), {role: 'user', text: message}, reply], revision,
+        master.data.client && leadSignal ? localDetails(message) : null);
+      return res.json(viewQuote(quoteFor(req)));
+    }
     const retrieved = retrieveQuotation(message, base, current);
     if (retrieved) {
       let data = current;
@@ -363,15 +379,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
       if (retrieved.item) {
         data = applyPatch(data, {currency: retrieved.currency, items: [...data.items, retrieved.item]});
       }
-      let followup = null;
-      if (retrieved.discovery?.length && activeChats < 3) {
-        activeChats += 1;
-        try {
-          followup = await chooseDiscoveryQuestion(message, retrieved.text, retrieved.discovery, env);
-        } finally {
-          activeChats -= 1;
-        }
-      }
+      const followup = retrieved.discovery?.[0] || null;
       const references = [...new Set([...(retrieved.sources || []), ...(followup ? [followup.ref] : [])])];
       const reply = {
         role: 'assistant', source: 'knowledge',
@@ -379,7 +387,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
         references, knowledgeVersion: base.version,
       };
       const messages = [...JSON.parse(row.messages), {role: 'user', text: message}, reply];
-      const leadPatch = current.client && leadSignal ? await leadDetails(message, env) : null;
+      const leadPatch = current.client && leadSignal ? localDetails(message) : null;
       transaction(() => {
         saveQuote(row, data, messages, revision, leadPatch);
         if (retrieved.item) activity(req.user, row.id, 'Knowledge base rate added', 'Knowledge version ' + base.version + ' · ' + retrieved.currency);
@@ -395,12 +403,12 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     validate(activeChats < 3, 'The assistant is busy. Try again in a moment.', 429);
     activeChats += 1;
     try {
-      const {data, source} = await extract(message, current, env);
+      const {data, source} = await extract(message, current, env, JSON.parse(row.messages));
       const pending = missing(data);
       const changed = JSON.stringify(current) !== JSON.stringify(data);
       const reply = (changed ? 'I updated the quotation.' : 'I found no changes to apply.') + ' ' +
         (pending.length ? 'Please provide ' + pending.join(', ') + '.' : 'All required details are present. Check the preview before submitting for review.');
-      const leadPatch = data.client && leadSignal ? await leadDetails(message, env) : null;
+      const leadPatch = data.client && leadSignal ? localDetails(message) : null;
       saveQuote(row, data, [...JSON.parse(row.messages), {role: 'user', text: message}, {role: 'assistant', text: reply, source}], revision, leadPatch);
       res.json(viewQuote(quoteFor(req)));
     } finally {
@@ -480,6 +488,9 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   });
 
   app.get('/api/admin/knowledge', (_, res) => res.json(knowledgeSummary(knowledge.current())));
+  app.get('/api/admin/knowledge/pricing', (_, res) => res.json(knowledge.current()));
+  app.put('/api/admin/knowledge/pricing', (req, res) =>
+    res.json(knowledgeSummary(knowledge.updatePrices(req.body.prices, req.body.version, req.user))));
   app.post('/api/admin/knowledge', express.raw({type: 'application/octet-stream', limit: '1mb'}), async (req, res) => {
     validate(Buffer.isBuffer(req.body), 'Choose an .xlsx knowledge workbook.');
     res.status(201).json(knowledgeSummary(await knowledge.publish(req.body, req.query.name, req.user)));

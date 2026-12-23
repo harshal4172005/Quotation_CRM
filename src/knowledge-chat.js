@@ -10,7 +10,7 @@ function money(currency, price) {
   return formatters.get(currency).format(price);
 }
 
-function regionMatches(message, routes) {
+export function regionMatches(message, routes) {
   const normalized = normalize(message);
   const matches = routes.filter(route => route.region !== 'INTL' && [route.name, ...route.aliases].some(alias => {
     const key = normalize(alias);
