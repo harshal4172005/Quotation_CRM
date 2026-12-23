@@ -6,7 +6,9 @@ The application binds to 127.0.0.1:8181. Nginx serves it at https://p3q.140.245.
 
 Open /quotation for quotations and /admin for administration. Employees can also sign in at /login and administrators at /admin/login. Sign-in uses a code emailed to the registered address. Administrators send employee or administrator welcome emails from the Admin page. Initial administrator setup is at /admin/login?mode=setup and needs a one-time code whose SHA-256 digest and expiry are in data/setup.json. The setup endpoint closes after the first account is created.
 
-Configure SMTP_USER, SMTP_APP_PASSWORD, and a generated OTP_SECRET of at least 32 characters in the private app environment before enabling sign-in. SMTP sends through Gmail on port 465. To verify SMTP authentication without sending mail, run `node --env-file=.env --input-type=module -e 'import {createMailer} from "./current/src/mail.js"; await createMailer(process.env).verify()'` from the project folder. Rotate the Gmail app password in the server environment and restart only p3q-quotation after a successful connection check.
+Configure SMTP_USER, an SMTP password, and a generated OTP_SECRET of at least 32 characters in the private app environment before enabling sign-in. The default SMTP service is Gmail on port 465. To switch to connect@p3q.in, run `python3 /opt/quotation-crm/current/deploy/configure-hostinger-mail.py` in an interactive SSH session. Enter the Hostinger mailbox password at the hidden prompt. The script verifies SMTP authentication, saves the settings in the private environment, and restarts only the quotation service. Use the same command to rotate the Hostinger mailbox password.
+
+To verify SMTP authentication without sending mail, run `node --env-file=.env --input-type=module -e 'import {createMailer} from "./current/src/mail.js"; await createMailer(process.env).verify()'` from the project folder.
 
 ## Release
 
