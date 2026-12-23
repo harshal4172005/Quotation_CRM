@@ -148,11 +148,13 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     mailer.send({
       to: user.email,
       subject: 'P3Q Operations sign-in code',
-      text: 'Your P3Q Operations sign-in code is ' + code + '.\n\nIt expires in 10 minutes and can be used once.\n' +
-        'Sign in at ' + signInLink(user.role) + '\n\nIf you did not request this code, you can ignore this email.',
-    }).catch(() => {
+      text: 'Your P3Q Operations sign-in code is ' + code + '.\n\nEnter it on the sign-in page you already have open. ' +
+        'It expires in 10 minutes and can be used once.\n\nIf you did not request this code, you can ignore this email.',
+    }).then(() => {
+      console.info('P3Q sign-in code accepted by SMTP', user.role);
+    }).catch(error => {
       run('UPDATE login_codes SET expires = 0 WHERE user_id = ? AND hash = ?', user.id, hash);
-      console.warn('P3Q sign-in code email delivery failed');
+      console.warn('P3Q sign-in code email delivery failed', user.role, Number(error.responseCode) || '');
     });
   });
 
