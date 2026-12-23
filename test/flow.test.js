@@ -99,7 +99,10 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
 
     const library = '/admin/rate-workbook';
     assert.equal((await call(library, undefined, employee.cookie)).status, 403);
-    const rates = [{code: 'S-100', description: 'Industrial sensor', unit: 'piece', area: 'Surat', project: 'Automation', rate: '18,500'}];
+    const rates = [
+      {code: 'S-100', description: 'Industrial sensor', unit: 'piece', area: 'Surat', project: 'Automation', rate: '18,500'},
+      {code: 'WEB-START', description: 'Five-page website with Razorpay checkout. Hosting billed separately.', unit: 'project', area: 'Surat', project: 'Website', rate: '25000'},
+    ];
     const saved = await call(library, {rows: rates, revision: 0}, admin.cookie, 'PUT');
     assert.equal(saved.status, 200);
     assert.deepEqual((await call('/rates', undefined, employee.cookie)).body.rows, []);
@@ -117,12 +120,23 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.deepEqual((await call(sourcePath, undefined, admin.cookie)).body, exported.body);
     assert.equal((await call(sourcePath, undefined, employee.cookie)).status, 403);
     const importPath = sourcePath + '/sheet?' + new URLSearchParams({name: sources[0].sheets[0].name, mode: 'import'});
-    assert.deepEqual((await call(importPath, undefined, admin.cookie)).body.rows, [{...rates[0], rate: 18500}]);
+    assert.deepEqual((await call(importPath, undefined, admin.cookie)).body.rows, [{...rates[0], rate: 18500}, {...rates[1], rate: 25000}]);
+
+    const webQuote = '/quotes/' + (await call('/quotes', {}, employee.cookie)).body.id;
+    const unpublishedAnswer = await call(webQuote + '/chat', {revision: 0, message: 'What is included in WEB-START?'}, employee.cookie);
+    assert.match(unpublishedAnswer.body.messages.at(-1).text, /no published rates/);
 
     const publication = await call(library + '/publish', {revision: saved.body.revision, enabled: true}, admin.cookie);
     assert.equal(publication.status, 200);
     const published = (await call('/rates?q=Surat', undefined, employee.cookie)).body;
     assert.equal(published.rows[0].rate, 18500);
+    const answer = await call(webQuote + '/chat', {revision: unpublishedAnswer.body.revision, message: 'What is included in the website package in Surat?'}, employee.cookie);
+    assert.equal(answer.body.messages.at(-1).source, 'workbook');
+    assert.match(answer.body.messages.at(-1).text, /WEB-START.*Razorpay checkout.*Hosting billed separately/);
+    assert.match(answer.body.messages.at(-1).text, /₹25,000.00 per project · Surat/);
+    assert.deepEqual(answer.body.data.items, []);
+    const webAdd = await call(webQuote + '/chat', {revision: answer.body.revision, message: 'Add 2 WEB-START from workbook'}, employee.cookie);
+    assert.equal(webAdd.body.totals.subtotal, 5000000);
     const second = (await call('/quotes', {}, employee.cookie)).body;
     const selection = {code: 'S-100', version: published.version, quantity: 5, revision: second.revision};
     const added = await call('/quotes/' + second.id + '/rate', selection, employee.cookie);

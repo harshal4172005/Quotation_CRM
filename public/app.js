@@ -127,7 +127,7 @@ function thread(quote) {
     const mine = message.role === 'user';
     return '<div class="message' + (mine ? ' mine' : '') + '"><span class="avatar">' + (mine ? escape(initials(state.user.name)) : 'P3Q') +
       '</span><div class="bubble"><p>' + escape(message.text) + '</p>' +
-      (message.source ? '<span class="small muted">' + (message.source === 'local' ? 'Local extraction' : escape({nvidia:'Nemotron', gemini:'Gemini', xai:'Grok', groq:'Groq'}[message.source])) + '</span>' : '') +
+      (message.source ? '<span class="small muted">' + escape({local:'Local extraction', workbook:'Published rate workbook', nvidia:'Nemotron', gemini:'Gemini', xai:'Grok', groq:'Groq'}[message.source]) + '</span>' : '') +
       '</div></div>';
   }).join('');
   const keys = !quote || editable(quote);
@@ -137,7 +137,7 @@ function thread(quote) {
     (quote ? escape(quote.number) + ' · Auto-save on' : 'New conversation') +
     '</span></div><button class="primary" data-action="new">＋ New quote</button></header>' +
     '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">✦</span><div class="bubble"><h3>Tell me what quotation you need.</h3>' +
-    '<p>Include the client, line items, rates, GST, delivery, validity, and payment terms.</p></div></div>' + chat +
+    '<p>Describe a quotation or ask what’s included in a package from your published rate workbook.</p></div></div>' + chat +
     (quote && editable(quote) && quote.missing.length ? '<ul class="checklist" aria-label="Missing details">' + quote.missing.map(item => '<li>○ ' + escape(item) + '</li>').join('') + '</ul>' : '') +
     '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Describe the quotation or ask for a change…" required></textarea>' +
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
@@ -239,7 +239,11 @@ function rateWorkbookPage() {
     '<td><input data-rate-row="' + index + '" data-field="' + field.key + '" aria-label="' + field.label + ', row ' + (index + 1) + '" value="' +
     escape(row[field.key]) + '" ' + (field.key === 'rate' ? 'type="number" min="0" max="1000000" step=".01"' : 'maxlength="' + field.limit + '"') + '></td>'
   ).join('') + '<td><button data-rate-remove="' + index + '" aria-label="Remove rate row ' + (index + 1) + '">×</button></td></tr>').join('');
-  const editor = '<div class="stack"><p class="muted small">Enter rates in INR. Use a unique code for each row. You can paste cells from Excel into the grid.</p>' +
+  const editor = '<div class="stack"><p class="muted small">Create one row per service or package. Include features and integrations in Description. Enter the rate in INR per unit.</p>' +
+    '<details class="rate-example"><summary>Example · Website package</summary><dl>' +
+    '<div><dt>Code</dt><dd>WEB-START</dd></div><div><dt>Description</dt><dd>Starter website, up to 5 pages, mobile layout, contact form, Razorpay checkout integration. Gateway fees and hosting billed separately.</dd></div>' +
+    '<div><dt>Unit</dt><dd>project</dd></div><div><dt>Area</dt><dd>Surat</dd></div><div><dt>Project type</dt><dd>Website</dd></div><div><dt>Rate</dt><dd>25000</dd></div></dl>' +
+    '<p>Save the draft, then publish it. In the chatbot, ask “What is included in WEB-START?” or type “Add 1 WEB-START from workbook”.</p></details>' +
     '<div class="sheet-scroll"><table class="rate-sheet"><thead><tr><th scope="col">#</th>' + rateFields.map(field => '<th scope="col">' + field.label + '</th>').join('') +
     '<th scope="col">Remove</th></tr></thead><tbody>' + (rowHtml || '<tr><td colspan="8">Add a row to create a rate sheet here, or import a worksheet below.</td></tr>') +
     '</tbody></table></div><div class="controls"><button data-action="rate-add">＋ Add row</button><button class="primary" data-action="rate-save">Save draft</button>' +
