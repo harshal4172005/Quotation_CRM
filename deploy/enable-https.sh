@@ -38,7 +38,7 @@ if [[ -f "$base/runtime/app.pid" ]]; then
 fi
 
 sudo chown -R p3q-quotation:p3q-quotation "$base/data"
-sed -E "s@^PUBLIC_ORIGIN=.*$@PUBLIC_ORIGIN=https://$host@" "$base/.env" > "$base/runtime/env-next"
+sed -E 's@^PUBLIC_ORIGIN=.*$@PUBLIC_ORIGIN=https://'"$host"'@' "$base/.env" > "$base/runtime/env-next"
 grep -Fxq "PUBLIC_ORIGIN=https://$host" "$base/runtime/env-next"
 mv -Tf "$base/runtime/env-next" "$base/.env"
 sudo systemctl restart "$service"
