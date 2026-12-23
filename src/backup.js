@@ -1,4 +1,5 @@
 import {backup, DatabaseSync} from 'node:sqlite';
+import {realpathSync} from 'node:fs';
 import {mkdir, readdir, rename, rm, writeFile} from 'node:fs/promises';
 import {basename, join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -59,7 +60,7 @@ export function scheduleSnapshots(directory, destination) {
   setInterval(run, 24 * 60 * 60_000).unref();
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
   const name = await snapshot(resolve(process.env.DATA_DIR || './data'), resolve(process.env.BACKUP_DIR || './backups'));
   console.log(name);
 }
