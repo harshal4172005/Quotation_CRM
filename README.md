@@ -26,4 +26,22 @@ The assistant uses configured providers in order and falls back to local extract
 
 Open **Admin → Invite an account**, then enter a name and email and choose Employee or Administrator. P3Q emails a welcome message and the link to that role's sign-in page. Invitees request a fresh six-digit code each time they sign in. Each code expires after ten minutes or one use. Removing an account revokes its sessions and permissions while retaining attribution on past quotations and audit events. Only a different active administrator can remove an administrator account.
 
+## Regional pricing knowledge
+
+In **Admin → Manage workbook → Pricing knowledge base**, publish the P3Q pricing workbook. The importer extracts active service scope, regional opening prices, country routing and discovery questions. Private pricing fields and workbook instructions are excluded from the live index. An upload replaces the active retrieval version after successful validation.
+
+In the quotation assistant, ask “What is the opening price for a corporate website in India?” The answer cites worksheet rows. Type “Add 1 WEB-01 from knowledge base” to add the exact opening price in the selected currency. Different currencies require separate drafts. Monthly services appear under a separate total. Complex or unmapped pricing can be reviewed manually before quoting.
+
+Use **Edit details → Proposal details** to enter deliverables, assumptions and exclusions for the branded PDF. The PDF includes the quotation's own commercial terms and an acceptance area.
+
 Preview pages carry the current user's watermark. Screenshot and recording requests record administrative policy decisions. Enforcing OS or third-party capture restrictions and reporting their events requires a managed device or a native integration.
+
+## Lead register
+
+Open **Leads**, create or select a client, and answer the next question. You can also enter labeled facts such as `Contact: Priya Shah; Email: priya@example.com; Role: Operations` or `Project: Online store; Area: Surat; Budget: INR 200000`. A later answer can add the active contact's email. Add another named contact to record a different person at the same client. New field labels become Excel columns.
+
+Quotation client details and supported contact updates are also recorded in the lead register. Each client has one record, with separate contacts and an attributed conversation history. Existing client records are shared with additional employees by an administrator under **Leads → Access and backup**. Administrators can download the complete register as an Excel workbook with Leads, Contacts and History sheets. Employees can see records they own or have been granted access to.
+
+Database snapshots also produce a separate timestamped lead-register XLSX from the same snapshot. Both files stay in the protected backup directory and follow the existing retention policy. Lead data is entered from actual conversations. The application does not generate or scrape contact details.
+
+The interface uses the P3Q Doppler mark supplied in the design reference. The watermark is visible on the quotation preview. Approved PDF downloads retain the branded header.

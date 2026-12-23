@@ -61,20 +61,47 @@ export function openStore(directory) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sheets TEXT NOT NULL,
       document BLOB NOT NULL, uploaded TEXT DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS quotation_knowledge (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, data TEXT NOT NULL,
+      imported TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS leads (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), client_key TEXT NOT NULL,
+      client TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', revision INTEGER NOT NULL DEFAULT 0,
+      created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(client_key)
+    );
+    CREATE TABLE IF NOT EXISTS lead_members (
+      lead_id TEXT NOT NULL REFERENCES leads(id), user_id TEXT NOT NULL REFERENCES users(id),
+      PRIMARY KEY(lead_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS lead_events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, lead_id TEXT NOT NULL REFERENCES leads(id),
+      actor TEXT NOT NULL REFERENCES users(id), source TEXT NOT NULL, message TEXT NOT NULL,
+      snapshot TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS lead_events_lead ON lead_events(lead_id, seq);
     CREATE TABLE IF NOT EXISTS activity (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL REFERENCES users(id), quote_id TEXT REFERENCES quotes(id),
       event TEXT NOT NULL, detail TEXT NOT NULL, attention INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  let depth = 0;
   function transaction(fn) {
-    db.exec('BEGIN IMMEDIATE');
+    const nested = depth > 0;
+    const savepoint = 'nested_' + depth;
+    db.exec(nested ? 'SAVEPOINT ' + savepoint : 'BEGIN IMMEDIATE');
+    depth++;
     try {
       const result = fn();
-      db.exec('COMMIT');
+      db.exec(nested ? 'RELEASE ' + savepoint : 'COMMIT');
       return result;
     } catch (error) {
-      db.exec('ROLLBACK');
+      db.exec(nested ? 'ROLLBACK TO ' + savepoint : 'ROLLBACK');
+      if (nested) db.exec('RELEASE ' + savepoint);
       throw error;
+    } finally {
+      depth--;
     }
   }
   return {

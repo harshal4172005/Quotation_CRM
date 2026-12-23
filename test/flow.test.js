@@ -77,9 +77,30 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     const chat = await call(quote + '/chat', {
       revision: 0, message: 'Create a quotation for ABC Textiles. 5 industrial sensors at ₹18,500 each. GST 18%. Delivery in 2 weeks. Validity 30 days. Payment: 50% advance.',
     }, employee.cookie);
-    assert.equal(chat.status, 200);
+    assert.equal(chat.status, 200, JSON.stringify(chat.body));
     assert.deepEqual(chat.body.missing, []);
     assert.equal(chat.body.totals.total, 10915000);
+    const leadList = await call('/leads', undefined, employee.cookie);
+    assert.equal(leadList.body.length, 1);
+    assert.equal(leadList.body[0].client, 'ABC Textiles');
+    const leadId = leadList.body[0].id;
+    const leadChat = async (message, revision) => call('/leads/' + leadId + '/chat', {message, revision}, employee.cookie);
+    const firstContact = await leadChat('Contact: Priya Shah; Role: Operations', leadList.body[0].revision);
+    assert.equal(firstContact.status, 200, JSON.stringify(firstContact.body));
+    const email = await leadChat('priya@example.test', firstContact.body.lead.revision);
+    assert.equal(email.body.lead.data.contacts.length, 1);
+    assert.equal(email.body.lead.data.contacts[0].email, 'priya@example.test');
+    const secondContact = await leadChat('Contact: Ravi Patel; Email: ravi@example.test; Role: Finance; Budget: INR 200000', email.body.lead.revision);
+    assert.equal(secondContact.body.lead.data.contacts.length, 2);
+    assert.equal(secondContact.body.lead.data.fields.Budget, 'INR 200000');
+    assert.equal((await leadChat('Client: Another Company; Budget: INR 1', secondContact.body.lead.revision)).status, 409);
+    assert.equal((await leadChat('Budget: stale', 0)).status, 409);
+    assert.equal((await call('/leads/export', undefined, employee.cookie)).status, 403);
+    const leadExport = await call('/leads/export', undefined, admin.cookie);
+    assert.equal(leadExport.status, 200, JSON.stringify(leadExport.body?.error));
+    assert.equal((await readSheet(leadExport.body))[1][1], 'ABC Textiles');
+    const detail = await call('/leads/' + leadId + '/detail', undefined, admin.cookie);
+    assert.ok(detail.body.events.length >= 4);
     assert.equal((await call(quote, {data: {client: 'Stale'}, revision: 0}, employee.cookie, 'PATCH')).status, 409);
     assert.equal((await call(quote + '/submit', {revision: chat.body.revision}, employee.cookie)).status, 200);
     assert.equal((await call('/admin/quotes/' + id + '/review', {status: 'Approved'}, employee.cookie)).status, 403);

@@ -1,7 +1,6 @@
 import {readSheet} from 'read-excel-file/node';
 import yauzl from 'yauzl';
-import PDFDocument from 'pdfkit';
-import {totals} from './quote.js';
+export {makePdf} from './proposal-pdf.js';
 
 export function inspectWorkbook(bytes) {
   return new Promise((resolve, reject) => {
@@ -64,38 +63,4 @@ export async function readWorkbook(bytes) {
   }
   if (!items.length) throw new Error('Add at least one item to the workbook.');
   return items;
-}
-
-const format = new Intl.NumberFormat('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const money = paise => 'INR ' + format.format(paise / 100);
-
-export function makePdf({number, data}, env = process.env) {
-  const doc = new PDFDocument({size: 'A4', margin: 48, info: {Title: number + ' | P3Q Quotation'}});
-  const regular = env.PDF_FONT || 'Helvetica';
-  const bold = env.PDF_BOLD_FONT || 'Helvetica-Bold';
-  doc.font(bold).fillColor('#302078').fontSize(26).text('P3Q');
-  doc.fillColor('#171926').fontSize(20).text('Quotation');
-  doc.font(regular).fontSize(11).text(number);
-  doc.moveDown();
-  doc.font(bold).text(data.client);
-  if (data.address) doc.font(regular).text(data.address);
-  doc.moveDown();
-  const total = totals(data);
-  for (const [index, item] of data.items.entries()) {
-    const description = (index + 1) + '. ' + item.description;
-    if (doc.y + doc.heightOfString(description) + 36 > doc.page.height - 48) doc.addPage();
-    doc.font(bold).text(description);
-    doc.font(regular).text(item.quantity + ' × ' + money(item.rate * 100) + '     ' + money(total.lines[index]));
-    doc.moveDown(0.55);
-  }
-  doc.moveDown();
-  doc.text('Subtotal  ' + money(total.subtotal), {align: 'right'});
-  doc.text('GST (' + data.gst + '%)  ' + money(total.tax), {align: 'right'});
-  doc.font(bold).text('Total  ' + money(total.total), {align: 'right'});
-  doc.moveDown();
-  doc.font(regular).text('Delivery: ' + data.delivery);
-  doc.text('Validity: ' + data.validity);
-  doc.text('Payment: ' + data.payment);
-  if (data.notes) doc.text('Notes: ' + data.notes);
-  return doc;
 }
