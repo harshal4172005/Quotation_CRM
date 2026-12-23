@@ -1,0 +1,34 @@
+[Unit]
+Description=P3Q Operations Quotation Workspace
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/quotation-crm/.quotation-owned
+
+[Service]
+Type=exec
+User=p3q-quotation
+Group=p3q-quotation
+WorkingDirectory=/opt/quotation-crm
+EnvironmentFile=/opt/quotation-crm/.env
+ExecStart=/usr/bin/node /opt/quotation-crm/current/src/server.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+MemoryHigh=384M
+MemoryMax=512M
+CPUQuota=100%
+TasksMax=48
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/quotation-crm/data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

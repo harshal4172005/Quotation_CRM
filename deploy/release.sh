@@ -13,6 +13,9 @@ exec 9>"$base/runtime/deploy.lock"
 flock -x 9
 export npm_config_cache="$base/npm-cache"
 export TMPDIR="$base/runtime/tmp"
+service=p3q-quotation.service
+managed=false
+if [[ -f "/etc/systemd/system/$service" ]]; then managed=true; fi
 if [[ ! -f "$release/.installed" ]]; then
   mkdir -p "$release"
   tar -xzf "$archive" -C "$release"
@@ -20,11 +23,18 @@ if [[ ! -f "$release/.installed" ]]; then
   touch "$release/.installed"
 fi
 old="$(readlink "$base/current" || true)"
-if [[ -f "$base/data/operations.sqlite" ]]; then
+if $managed; then
+  sudo setfacl -R -m u:p3q-quotation:rX "$release"
+fi
+if $managed; then
+  if sudo -u p3q-quotation test -f "$base/data/operations.sqlite"; then
+    sudo -u p3q-quotation env DATA_DIR="$base/data" BACKUP_DIR="$base/backups" node "$release/src/backup.js"
+  fi
+elif [[ -f "$base/data/operations.sqlite" ]]; then
   node --env-file="$base/.env" "$release/src/backup.js"
 fi
 
-stop_app() {
+stop_legacy_app() {
   local pid
   if [[ -f "$base/runtime/app.pid" ]]; then
     read -r pid < "$base/runtime/app.pid"
@@ -41,6 +51,10 @@ stop_app() {
 }
 
 start_app() {
+  if $managed; then
+    sudo systemctl start "$service"
+    return
+  fi
   cd "$base"
   nohup node --env-file="$base/.env" "$base/current/src/server.js" \
     > "$base/runtime/app.log" 2>&1 < /dev/null 9>&- &
@@ -52,19 +66,22 @@ switch_to() {
   mv -Tf "$base/runtime/next-release" "$base/current"
 }
 
-stop_app
+stop_legacy_app
+if $managed; then sudo systemctl stop "$service"; fi
 switch_to "$release"
-start_app
-for _ in {1..30}; do
-  if curl -fsS http://127.0.0.1:8181/api/health >/dev/null 2>&1 &&
-    kill -0 "$(cat "$base/runtime/app.pid")" 2>/dev/null; then
-    echo "Active Git revision $revision"
-    exit 0
-  fi
-  sleep .3
-done
+if start_app; then
+  for _ in {1..30}; do
+    if curl -fsS http://127.0.0.1:8181/api/health >/dev/null 2>&1 &&
+      { { $managed && systemctl is-active --quiet "$service"; } ||
+        { ! $managed && kill -0 "$(cat "$base/runtime/app.pid")" 2>/dev/null; }; }; then
+      echo "Active Git revision $revision"
+      exit 0
+    fi
+    sleep .3
+  done
+fi
 echo "Health check failed for $revision" >&2
-stop_app
+if $managed; then sudo systemctl stop "$service"; else stop_legacy_app; fi
 if [[ -n "$old" ]]; then
   switch_to "$old"
   start_app
