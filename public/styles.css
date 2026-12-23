@@ -132,6 +132,13 @@ table { border-collapse: collapse; width: 100%; }
 .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .stack { display: grid; gap: 12px; }
 .rate-workbook { max-width: 1320px; }
+.rate-example { background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; font-size: .82rem; }
+.rate-example summary { cursor: pointer; font-weight: 650; }
+.rate-example dl { display: grid; gap: 6px; }
+.rate-example dl div { display: grid; grid-template-columns: 100px minmax(0,1fr); gap: 8px; }
+.rate-example dt { color: var(--muted); }
+.rate-example dd { margin: 0; }
+.rate-example p { line-height: 1.5; }
 .sheet-scroll { max-height: 55dvh; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
 .rate-sheet { min-width: 800px; }
 .rate-sheet th { text-align: left; background: var(--raised); font-size: .78rem; }

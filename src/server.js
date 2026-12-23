@@ -9,6 +9,7 @@ import {openStore, digest, token, passwordHash} from './store.js';
 import {extract} from './assistant.js';
 import {makePdf, readWorkbook} from './documents.js';
 import {rateWorkbook} from './rate-workbook.js';
+import {workbookRequest} from './rate-chat.js';
 import {createMailer} from './mail.js';
 
 const accessKinds = ['pdf', 'screenshot', 'recording'];
@@ -235,6 +236,19 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   app.get('/api/quotes/:id', (req, res) => res.json(viewQuote(quoteFor(req))));
   app.get('/api/rates', (req, res) => res.json(rates.published(req.query.q)));
 
+  function addPublishedRate(row, user, {rate, version, quantity, revision, message}) {
+    const current = JSON.parse(row.data);
+    const label = rate.description + ' / ' + rate.unit;
+    const data = applyPatch(current, {items: [...current.items, {description: label.length <= 240 ? label : rate.description, quantity, rate: rate.rate}]});
+    const messages = JSON.parse(row.messages);
+    if (message) messages.push({role: 'user', text: message});
+    messages.push({role: 'assistant', text: 'Added ' + rate.code + ' from the published rate workbook (version ' + version + ').', source: 'workbook'});
+    transaction(() => {
+      saveQuote(row, data, messages, revision);
+      activity(user, row.id, 'Published rate added to quotation', rate.code + ' · Version ' + version);
+    });
+  }
+
   app.post('/api/quotes/:id/rate', (req, res) => {
     const row = quoteFor(req);
     canEdit(row, req.user);
@@ -243,14 +257,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     validate(version === published.version, 'Published rates changed. Open the rate picker again.', 409);
     const rate = published.rows.find(item => item.code === code);
     validate(rate, 'This rate is no longer available.', 404);
-    const current = JSON.parse(row.data);
-    const label = rate.description + ' / ' + rate.unit;
-    const data = applyPatch(current, {items: [...current.items, {description: label.length <= 240 ? label : rate.description, quantity, rate: rate.rate}]});
-    const messages = [...JSON.parse(row.messages), {role: 'assistant', text: 'Added ' + rate.code + ' from the published rate workbook (version ' + version + ').'}];
-    transaction(() => {
-      saveQuote(row, data, messages, revision);
-      activity(req.user, row.id, 'Published rate added to quotation', rate.code + ' · Version ' + version);
-    });
+    addPublishedRate(row, req.user, {rate, version, quantity, revision});
     res.json(viewQuote(quoteFor(req)));
   });
 
@@ -266,8 +273,21 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   app.post('/api/quotes/:id/chat', async (req, res) => {
     const row = quoteFor(req);
     canEdit(row, req.user);
-    validate(row.revision === req.body.revision, 'This quotation changed. Reload it and try again.', 409);
+    const {revision} = req.body;
+    validate(row.revision === revision, 'This quotation changed. Reload it and try again.', 409);
     const message = requiredText(req.body.message, 10_000, 'Enter up to 10,000 characters.');
+    const published = rates.published();
+    const lookup = workbookRequest(message, published);
+    if (lookup) {
+      if (lookup.rate) {
+        addPublishedRate(row, req.user, {rate: lookup.rate, version: published.version, quantity: lookup.quantity, revision, message});
+      } else {
+        const history = JSON.parse(row.messages);
+        history.push({role: 'user', text: message}, {role: 'assistant', text: lookup.text, source: 'workbook'});
+        saveQuote(row, JSON.parse(row.data), history, revision);
+      }
+      return res.json(viewQuote(quoteFor(req)));
+    }
     validate(activeChats < 3, 'The assistant is busy. Try again in a moment.', 429);
     activeChats += 1;
     try {
@@ -277,7 +297,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
       const changed = JSON.stringify(current) !== JSON.stringify(data);
       const reply = (changed ? 'I updated the quotation.' : 'I found no changes to apply.') + ' ' +
         (pending.length ? 'Please provide ' + pending.join(', ') + '.' : 'All required details are present. Check the preview before submitting for review.');
-      saveQuote(row, data, [...JSON.parse(row.messages), {role: 'user', text: message}, {role: 'assistant', text: reply, source}], req.body.revision);
+      saveQuote(row, data, [...JSON.parse(row.messages), {role: 'user', text: message}, {role: 'assistant', text: reply, source}], revision);
       res.json(viewQuote(quoteFor(req)));
     } finally {
       activeChats -= 1;

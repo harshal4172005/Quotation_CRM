@@ -19,7 +19,8 @@ The assistant uses configured providers in order and falls back to local extract
 
 - Open **Admin → Manage workbook** to create and maintain the shared quotation rate sheet. Add rows or paste cells from Excel, then save the draft. Each row needs a unique **Code**, **Description**, **Unit**, and **Rate** in INR. **Area** and **Project type** are optional search fields.
 - The Excel library keeps each uploaded original privately. Preview a worksheet and choose **Load into rate draft** to import rows. The first row of the selected worksheet needs the same headers. Formula-based rates use the values saved by Excel. Recalculate and save the workbook before uploading it. For full Excel features, download the original, edit it in Excel, and upload the new version. The in-app draft is also available as an XLSX file.
-- Publish the saved draft when it is ready. A quotation author uses **Published rates** beside the chat composer, filters the published rows, and adds an item and quantity. Saved drafts and source workbooks are admin-only. An existing quotation keeps the price that was applied when it was drafted.
+- Put package features, included integrations, and significant exclusions in **Description**. For example, `WEB-START` can describe a five-page website with Razorpay checkout and separately billed hosting, with the rate set per project.
+- Save and publish the draft. In the quotation chat, ask “What is included in WEB-START?” or type “Add 1 WEB-START from workbook.” You can also browse **Published rates** beside the composer. The chatbot reads published rows. Saved drafts and source workbooks are admin-only. An existing quotation keeps the price that was applied when it was drafted.
 
 ## Account administration
 
