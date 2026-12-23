@@ -4,7 +4,9 @@ The application binds to 127.0.0.1:8181. Nginx serves it at https://p3q.140.245.
 
 ## Connect
 
-Open /quotation for quotations and /admin for administration. Employees can also sign in at /login and administrators at /admin/login. Initial administrator setup is at /admin/login?mode=setup and needs a one-time code whose SHA-256 digest and expiry are in data/setup.json. The setup endpoint closes after the first account is created. Administrators create employee invitations from the Admin page and share them privately. Invitations last 24 hours.
+Open /quotation for quotations and /admin for administration. Employees can also sign in at /login and administrators at /admin/login. Sign-in uses a code emailed to the registered address. Administrators send employee or administrator welcome emails from the Admin page. Initial administrator setup is at /admin/login?mode=setup and needs a one-time code whose SHA-256 digest and expiry are in data/setup.json. The setup endpoint closes after the first account is created.
+
+Configure SMTP_USER, SMTP_APP_PASSWORD, and a generated OTP_SECRET of at least 32 characters in the private app environment before enabling sign-in. SMTP sends through Gmail on port 465. To verify SMTP authentication without sending mail, run `node --env-file=.env --input-type=module -e 'import {createMailer} from "./current/src/mail.js"; await createMailer(process.env).verify()'` from the project folder. Rotate the Gmail app password in the server environment and restart only p3q-quotation after a successful connection check.
 
 ## Release
 

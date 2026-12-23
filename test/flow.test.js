@@ -21,7 +21,10 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
   const setupCode = 'test-only-setup-code';
   const password = 'test-only-long-password';
   await writeFile(join(directory, 'setup.json'), JSON.stringify({hash: digest(setupCode), expires: Date.now() + 60_000}));
-  const {app, db} = createApp({DATA_DIR: directory, PUBLIC_ORIGIN: origin, AI_ORDER: 'local'});
+  const mail = [];
+  const {app, db} = createApp({DATA_DIR: directory, PUBLIC_ORIGIN: origin, AI_ORDER: 'local', OTP_SECRET: 'test-only-otp-secret'.repeat(3)}, {
+    async send(message) { mail.push(message); },
+  });
   const server = await new Promise(resolve => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
@@ -37,14 +40,33 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     return {status: response.status, body, cookie: response.headers.get('set-cookie')?.split(';')[0]};
   }
 
+  async function requestCode(email, role) {
+    const count = mail.length;
+    assert.equal((await call('/login/' + role + '/request', {email})).status, 202);
+    return mail.length > count ? mail.at(-1).text.match(/sign-in code is (\d{6})/)[1] : null;
+  }
+
+  function verifyCode(email, role, code) {
+    return call('/login/' + role + '/verify', {email, code});
+  }
+
   try {
     const admin = await call('/setup', {name: 'Admin', email: 'admin@example.test', password, token: setupCode});
     assert.equal(admin.status, 200);
     const invite = await call('/admin/invite', {name: 'Employee', email: 'sales@example.test'}, admin.cookie);
     assert.equal(invite.status, 201);
-    const employee = await call('/activate', {token: invite.body.invite, password});
+    assert.deepEqual(invite.body, {role: 'employee'});
+    assert.equal(mail.at(-1).subject, 'Welcome to P3Q Operations');
+    assert.match(mail.at(-1).text, /http:\/\/127\.0\.0\.1\/login/);
+    assert.equal(await requestCode('sales@example.test', 'admin'), null);
+    const employeeCode = await requestCode('sales@example.test', 'employee');
+    assert.equal(await requestCode('sales@example.test', 'employee'), null);
+    const wrongCode = employeeCode === '000000' ? '000001' : '000000';
+    assert.equal((await verifyCode('sales@example.test', 'employee', wrongCode)).status, 401);
+    const employee = await verifyCode('sales@example.test', 'employee', employeeCode);
     assert.equal(employee.status, 200);
-    assert.equal((await call('/login/admin', {email: 'sales@example.test', password})).status, 401);
+    assert.equal((await verifyCode('sales@example.test', 'employee', employeeCode)).status, 401);
+    assert.equal((await verifyCode('sales@example.test', 'admin', employeeCode)).status, 401);
     assert.equal((await call('/admin/users', undefined, employee.cookie)).status, 403);
 
     const draft = await call('/quotes', {}, employee.cookie);
@@ -112,8 +134,9 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
 
     const adminInvite = await call('/admin/invite', {name: 'Second Admin', email: 'second@example.test', role: 'admin'}, admin.cookie);
     assert.equal(adminInvite.status, 201);
-    assert.equal((await call('/activate', {token: adminInvite.body.invite, password})).status, 403);
-    const secondAdmin = await call('/activate', {token: adminInvite.body.invite, password, role: 'admin'});
+    assert.match(mail.at(-1).text, /http:\/\/127\.0\.0\.1\/admin/);
+    assert.equal(await requestCode('second@example.test', 'employee'), null);
+    const secondAdmin = await verifyCode('second@example.test', 'admin', await requestCode('second@example.test', 'admin'));
     assert.equal(secondAdmin.status, 200);
     assert.equal(secondAdmin.body.role, 'admin');
     assert.equal((await call('/admin/users/' + secondAdmin.body.id, undefined, secondAdmin.cookie, 'DELETE')).status, 409);
@@ -126,7 +149,7 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.deepEqual((await call('/admin/users', undefined, secondAdmin.cookie)).body.map(user => user.id), [secondAdmin.body.id]);
     const replacement = await call('/admin/invite', {name: 'Replacement', email: 'sales@example.test'}, secondAdmin.cookie);
     assert.equal(replacement.status, 201);
-    const newEmployee = await call('/activate', {token: replacement.body.invite, password});
+    const newEmployee = await verifyCode('sales@example.test', 'employee', await requestCode('sales@example.test', 'employee'));
     assert.equal((await call(quote, undefined, newEmployee.cookie)).status, 404);
   } finally {
     await new Promise(resolve => server.close(resolve));

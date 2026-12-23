@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
-import {createHash, randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
+import {createHash, randomBytes, scryptSync} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 
@@ -9,11 +9,6 @@ export const token = () => randomBytes(32).toString('base64url');
 export function passwordHash(password) {
   const salt = randomBytes(16);
   return salt.toString('hex') + ':' + scryptSync(password, salt, 64).toString('hex');
-}
-
-export function passwordMatches(password, hash) {
-  const [salt, expected] = hash.split(':');
-  return timingSafeEqual(scryptSync(password, Buffer.from(salt, 'hex'), 64), Buffer.from(expected, 'hex'));
 }
 
 export function openStore(directory) {
@@ -32,6 +27,13 @@ export function openStore(directory) {
     );
     CREATE TABLE IF NOT EXISTS removed_users (
       user_id TEXT PRIMARY KEY REFERENCES users(id), removed_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS email_verified_users (
+      user_id TEXT PRIMARY KEY REFERENCES users(id), verified_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS login_codes (
+      user_id TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, expires INTEGER NOT NULL,
+      requested INTEGER NOT NULL, window_start INTEGER NOT NULL, sent INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL

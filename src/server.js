@@ -1,19 +1,23 @@
 import express from 'express';
 import {rateLimit} from 'express-rate-limit';
-import {randomUUID} from 'node:crypto';
+import {createHmac, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
 import {readFileSync, realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {applyPatch, blankQuote, missing, totals} from './quote.js';
-import {openStore, digest, token, passwordHash, passwordMatches} from './store.js';
+import {openStore, digest, token, passwordHash} from './store.js';
 import {extract} from './assistant.js';
 import {makePdf, readWorkbook} from './documents.js';
 import {rateWorkbook} from './rate-workbook.js';
+import {createMailer} from './mail.js';
 
 const accessKinds = ['pdf', 'screenshot', 'recording'];
 const routes = ['/quotation', '/login', '/admin', '/admin/login', '/admin/workbook', '/permissions', '/activity'];
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const day = 86_400_000;
+const codeLifetime = 10 * 60_000;
+const codeWindow = 15 * 60_000;
+const codeCooldown = 60_000;
 
 function validate(condition, message, status = 400) {
   if (condition) return;
@@ -25,11 +29,14 @@ function requiredText(value, limit, message) {
   return value.trim();
 }
 
+function emailAddress(value) {
+  const email = requiredText(value, 254, 'Enter an email address.').toLowerCase();
+  validate(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email), 'Enter a valid email address.');
+  return email;
+}
+
 function account(payload) {
-  const name = requiredText(payload.name, 100, 'Enter a name.');
-  const email = requiredText(payload.email, 254, 'Enter an email address.').toLowerCase();
-  validate(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Enter a valid email address.');
-  return {name, email};
+  return {name: requiredText(payload.name, 100, 'Enter a name.'), email: emailAddress(payload.email)};
 }
 
 function newPassword(value) {
@@ -42,7 +49,7 @@ function viewQuote(row) {
   return {...row, data, messages: JSON.parse(row.messages), missing: missing(data), totals: totals(data)};
 }
 
-export function createApp(env = process.env) {
+export function createApp(env = process.env, mailer = createMailer(env)) {
   const directory = resolve(env.DATA_DIR || './data');
   const store = openStore(directory);
   const rates = rateWorkbook(store);
@@ -51,7 +58,6 @@ export function createApp(env = process.env) {
   const secure = origin.protocol === 'https:';
   const cookieName = secure ? '__Host-p3q-session' : 'p3q-session';
   const app = express();
-  const dummyPassword = passwordHash(token());
   let activeChats = 0;
 
   app.disable('x-powered-by');
@@ -76,7 +82,7 @@ export function createApp(env = process.env) {
   app.get('/api/health', (_, res) => res.json({status: get('SELECT 1 AS up').up ? 'ok' : 'unavailable'}));
 
   const authenticationLimit = rateLimit({
-    windowMs: 15 * 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false,
+    windowMs: codeWindow, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false,
     message: {error: 'Too many authentication attempts. Try again in 15 minutes.'},
   });
   const cookieOptions = {httpOnly: true, secure, sameSite: 'strict', path: '/'};
@@ -106,27 +112,68 @@ export function createApp(env = process.env) {
     session(res, get('SELECT * FROM users WHERE email = ?', email));
   });
 
-  app.post('/api/activate', authenticationLimit, (req, res) => {
-    const code = requiredText(req.body.token, 100, 'Enter the invitation code.');
-    const role = req.body.role ?? 'employee';
-    validate(['employee', 'admin'].includes(role), 'Choose a sign-in portal.');
-    let user;
-    transaction(() => {
-      const hash = digest(code);
-      user = get('SELECT users.* FROM invites JOIN users ON users.id = invites.user_id WHERE hash = ? AND expires > ? AND active = 1 AND role = ?', hash, Date.now(), role);
-      validate(user && !user.password, 'Invitation is invalid or expired.', 403);
-      run('UPDATE users SET password = ? WHERE id = ?', newPassword(req.body.password), user.id);
-      run('DELETE FROM invites WHERE user_id = ?', user.id);
-      activity(user, null, role === 'admin' ? 'Administrator account activated' : 'Employee account activated');
+  function loginAccount(req) {
+    validate(mailer && env.OTP_SECRET?.length >= 32, 'Email sign-in is temporarily unavailable.', 503);
+    validate(['employee', 'admin'].includes(req.params.role), 'Choose a sign-in portal.');
+    const email = emailAddress(req.body.email);
+    return get('SELECT id, name, email, role FROM users WHERE email = ? AND role = ? AND active = 1', email, req.params.role);
+  }
+
+  function signInLink(role) {
+    return new URL(role === 'admin' ? '/admin' : '/login', origin).href;
+  }
+
+  function codeHash(user, code) {
+    return createHmac('sha256', env.OTP_SECRET).update(user.id + ':' + code).digest('hex');
+  }
+
+  app.post('/api/login/:role/request', authenticationLimit, (req, res) => {
+    const user = loginAccount(req);
+    res.status(202).json({message: 'If this email is enabled for this portal, a sign-in code will arrive shortly.'});
+    if (!user) return;
+    const now = Date.now();
+    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    const hash = codeHash(user, code);
+    const accepted = transaction(() => {
+      const prior = get('SELECT requested, window_start, sent FROM login_codes WHERE user_id = ?', user.id);
+      const sameWindow = prior && now - prior.window_start < codeWindow;
+      if (prior && (now - prior.requested < codeCooldown || (sameWindow && prior.sent >= 5))) return false;
+      run(`INSERT INTO login_codes (user_id, hash, expires, requested, window_start, sent) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash, expires=excluded.expires,
+        requested=excluded.requested, window_start=excluded.window_start, sent=excluded.sent, attempts=0`,
+      user.id, hash, now + codeLifetime, now, sameWindow ? prior.window_start : now, sameWindow ? prior.sent + 1 : 1);
+      return true;
     });
-    session(res, user);
+    if (!accepted) return;
+    mailer.send({
+      to: user.email,
+      subject: 'P3Q Operations sign-in code',
+      text: 'Your P3Q Operations sign-in code is ' + code + '.\n\nIt expires in 10 minutes and can be used once.\n' +
+        'Sign in at ' + signInLink(user.role) + '\n\nIf you did not request this code, you can ignore this email.',
+    }).catch(() => {
+      run('UPDATE login_codes SET expires = 0 WHERE user_id = ? AND hash = ?', user.id, hash);
+      console.warn('P3Q sign-in code email delivery failed');
+    });
   });
 
-  app.post('/api/login/:role', authenticationLimit, (req, res) => {
-    const email = requiredText(req.body.email, 254, 'Enter an email address.').toLowerCase();
-    validate(typeof req.body.password === 'string' && req.body.password.length <= 128, 'Enter a password.');
-    const user = get('SELECT * FROM users WHERE email = ? AND role = ? AND active = 1', email, req.params.role);
-    validate(passwordMatches(req.body.password, user?.password || dummyPassword) && user?.password, 'Email or password is incorrect for this portal.', 401);
+  app.post('/api/login/:role/verify', authenticationLimit, (req, res) => {
+    const user = loginAccount(req);
+    const code = requiredText(req.body.code, 6, 'Enter the six-digit code.');
+    validate(/^\d{6}$/.test(code), 'Enter the six-digit code.');
+    const verified = user && transaction(() => {
+      const pending = get('SELECT hash, expires, attempts FROM login_codes WHERE user_id = ?', user.id);
+      if (!pending || pending.expires <= Date.now() || pending.attempts >= 5) return false;
+      const valid = timingSafeEqual(Buffer.from(codeHash(user, code), 'hex'), Buffer.from(pending.hash, 'hex'));
+      if (!valid) {
+        run('UPDATE login_codes SET attempts = attempts + 1 WHERE user_id = ?', user.id);
+        return false;
+      }
+      run('UPDATE login_codes SET expires = 0 WHERE user_id = ?', user.id);
+      const result = run('INSERT OR IGNORE INTO email_verified_users (user_id) VALUES (?)', user.id);
+      if (result.changes) activity(user, null, 'Account email verified');
+      return true;
+    });
+    validate(verified, 'The code is invalid or expired. Request a new code if needed.', 401);
     run('DELETE FROM sessions WHERE expires <= ?', Date.now());
     session(res, user);
   });
@@ -354,30 +401,43 @@ export function createApp(env = process.env) {
   });
 
   app.get('/api/admin/users', (_, res) =>
-    res.json(all('SELECT id, name, email, role, active, (password IS NOT NULL) AS activated FROM users WHERE id NOT IN (SELECT user_id FROM removed_users) ORDER BY name')));
+    res.json(all('SELECT id, name, email, role, active, (password IS NOT NULL OR id IN (SELECT user_id FROM email_verified_users)) AS activated FROM users WHERE id NOT IN (SELECT user_id FROM removed_users) ORDER BY name')));
 
-  app.post('/api/admin/invite', (req, res) => {
+  app.post('/api/admin/invite', async (req, res) => {
+    validate(mailer && env.OTP_SECRET?.length >= 32, 'Invitation email is temporarily unavailable.', 503);
     const {name, email} = account(req.body);
     const role = req.body.role ?? 'employee';
     validate(['admin', 'employee'].includes(role), 'Choose a valid role.');
     validate(!email.endsWith('@removed.p3q.invalid'), 'Use your work email.');
     const prior = get('SELECT * FROM users WHERE email = ?', email);
-    validate(!prior || (prior.role === role && prior.active && !prior.password), 'An account already uses this email.', 409);
+    validate(!prior || (prior.role === role && prior.active && !prior.password && !get('SELECT 1 FROM email_verified_users WHERE user_id = ?', prior.id)), 'An account already uses this email.', 409);
     const id = prior?.id || randomUUID();
-    const invite = token();
     transaction(() => {
       if (!prior) run('INSERT INTO users (id,name,email,role) VALUES (?,?,?,?)', id, name, email, role);
       else run('UPDATE users SET name = ? WHERE id = ?', name, id);
       run('DELETE FROM invites WHERE user_id = ?', id);
-      run('INSERT INTO invites VALUES (?,?,?)', digest(invite), id, Date.now() + day);
-      activity(req.user, null, role === 'admin' ? 'Administrator invited' : 'Employee invited', email);
     });
-    res.status(201).json({invite, role});
+    const label = role === 'admin' ? 'administrator' : 'employee';
+    try {
+      await mailer.send({
+        to: email,
+        subject: 'Welcome to P3Q Operations',
+        text: 'Hi ' + name + ',\n\nWelcome to P3Q Operations! Your ' + label + ' account is ready.\n\n' +
+          'Open ' + signInLink(role) + ' and enter this email address. We’ll email you a six-digit code to sign in.\n\n' +
+          'See you in the workspace,\nP3Q Operations',
+      });
+    } catch {
+      activity(req.user, null, 'Invitation email failed', email);
+      return res.status(502).json({error: 'The account was saved, but email delivery failed. Use the same name, email and role to resend.'});
+    }
+    activity(req.user, null, role === 'admin' ? 'Administrator invited' : 'Employee invited', email);
+    res.status(201).json({role});
   });
 
   function revokeAccountAccess(id) {
     run('DELETE FROM sessions WHERE user_id = ?', id);
     run('DELETE FROM invites WHERE user_id = ?', id);
+    run('DELETE FROM login_codes WHERE user_id = ?', id);
     run("UPDATE access SET status = 'Revoked', expires = NULL WHERE user_id = ? AND status IN ('Approved','Pending')", id);
   }
 
@@ -398,8 +458,8 @@ export function createApp(env = process.env) {
       const user = get('SELECT * FROM users WHERE id = ? AND id NOT IN (SELECT user_id FROM removed_users)', req.params.id);
       validate(user, 'Account not found.', 404);
       validate(user.id !== req.user.id, 'Another active administrator must remove your account.', 409);
-      if (user.role === 'admin' && user.active && user.password) {
-        const other = get("SELECT 1 FROM users WHERE role = 'admin' AND active = 1 AND password IS NOT NULL AND id <> ?", user.id);
+      if (user.role === 'admin' && user.active) {
+        const other = get("SELECT 1 FROM users WHERE role = 'admin' AND active = 1 AND (password IS NOT NULL OR id IN (SELECT user_id FROM email_verified_users)) AND id <> ?", user.id);
         validate(other, 'The workspace must have an active administrator.', 409);
       }
       revokeAccountAccess(user.id);
