@@ -226,6 +226,10 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     });
   }
 
+  app.use('/api/leads', (req, res, next) => {
+    validate(req.user.role === 'admin', 'Only administrators can open the lead register.', 403);
+    next();
+  });
   app.delete('/api/leads/:id', (req, res) => {
     validate(req.user.role === 'admin', 'Only an admin can delete a lead.', 403);
     transaction(() => {
@@ -262,8 +266,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   });
   app.get('/api/leads/:id/detail', (req, res) => {
     const lead = leads.find(req.params.id, req.user);
-    res.json({lead, question: nextLeadQuestion(lead), events: leads.events(lead.id, req.user),
-      members: req.user.role === 'admin' ? leads.members(lead.id, req.user) : []});
+    res.json({lead, question: nextLeadQuestion(lead), events: leads.events(lead.id, req.user)});
   });
   app.get('/api/leads/:id/events', (req, res) => res.json(leads.events(req.params.id, req.user)));
   app.post('/api/leads/:id/chat', async (req, res) => {
@@ -284,12 +287,6 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     validate(req.user.role === 'admin', 'Administrator access required.', 403);
     res.attachment('P3Q Lead Register.xlsx').type(leads.contentType).send(await leads.exportXlsx(req.user));
   });
-  app.get('/api/leads/:id/members', (req, res) => res.json(leads.members(req.params.id, req.user)));
-  app.post('/api/leads/:id/members', (req, res) => {
-    leads.grant(req.params.id, req.user, req.body.email, req.body.enabled);
-    res.json(leads.members(req.params.id, req.user));
-  });
-
   app.get('/api/quotes', (req, res) => {
     const isAdmin = req.user.role === 'admin';
     const query = "SELECT quotes.id, number, status, updated, json_extract(data, '$.client') AS client, users.name AS owner FROM quotes JOIN users ON users.id = quotes.owner";
@@ -402,7 +399,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     activeChats++;
     let master;
     try {
-      master = await guidedQuote(message, base, current, env);
+      master = await guidedQuote(message, base, current, env, JSON.parse(row.messages));
     } finally {
       activeChats--;
     }

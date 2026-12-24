@@ -2,7 +2,7 @@ import {maxRateRows, rateFields} from './rate-fields.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: [], leads: [], lead: null, leadEvents: [], leadMembers: [], regions: []};
+const state = {user: null, quotes: [], quote: null, view: 'quotes', pane: 'chat', menu: false, query: '', busy: false, access: [], activity: [], reviews: [], users: [], leads: [], lead: null, leadEvents: [], regions: []};
 const viewPaths = {quotes: '/quotation', leads: '/leads', admin: '/admin', workbook: '/admin/workbook', permissions: '/permissions', activity: '/activity'};
 const workbook = {data: null, dirty: false, source: null, sheet: '', preview: null, knowledge: null,
   pricing: null, priceDirty: false, priceTab: 'prices', priceQuery: '', market: '', pricePage: 0};
@@ -95,8 +95,9 @@ function render() {
   const titles = {quotes: 'Quotation studio', leads: 'Lead register.', permissions: 'Access desk.', activity: 'Activity log.', admin: 'Admin desk.', workbook: 'Pricing library.'};
   const subtitles = {quotes: 'Talk through the scope. Build the quote as you go.', leads: 'One client, every conversation. Keep the details together.', permissions: 'Review requests and active permissions.', activity: 'A record of workspace activity.', admin: 'Review quotes and manage accounts.', workbook: 'Maintain the rates and knowledge behind your quotes.'};
   app.innerHTML = '<div class="shell" data-view="' + state.view + '" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
+    (state.view === 'admin' ? '<nav class="desk-nav">' + navItem('quotes','','Quotations') + navItem('leads','','Leads') + navItem('admin','','Admin') + '</nav>' : '') +
     '<button class="mobile-menu" data-action="menu" aria-expanded="' + state.menu + '">Menu ' + (state.menu ? '×' : '☰') + '</button><div class="nav-group">' +
-    '<details class="main-menu"><summary aria-label="Menu">&#9776; Menu</summary><nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('leads', '◎', 'Leads') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
+    '<details class="main-menu"><summary aria-label="Menu">&#9776; Menu</summary><nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + (admin ? navItem('leads', '◎', 'Leads') : '') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
     navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav></details>' +
     '<div class="profile"><span>' + escape(user.name) + '</span><button data-action="logout">Sign out ↗</button></div></div></header>' +
     '<main class="main"><header class="topbar"><div class="heading"><span class="eyebrow">P3Q · ' +
@@ -255,17 +256,28 @@ function administration() {
     const actions =
       (user.role === 'employee' ? '<button data-user="' + user.id + '" data-active="' + !user.active + '">' + (user.active ? 'Disable' : 'Enable') + '</button>' : '') +
       (user.id !== state.user.id ? '<button data-remove-user="' + user.id + '">Remove</button>' : '');
-    return '<div class="list-row"><div><strong>' + escape(user.name) + '</strong><p class="muted">' + escape(user.email) +
-      ' · ' + role + accountStatus + '</p></div><div class="controls">' + actions + '</div></div>';
+    const initials = user.name.trim().split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase();
+    const masked = user.email.replace(/^([^@]{1,6})[^@]*@/, '$1•••@');
+    return '<tr><td><div class="team-person"><span>' + escape(initials) + '</span><strong>' + escape(user.name) +
+      '</strong></div></td><td>' + escape(masked) + '</td><td><span class="team-role">' + role + '</span>' +
+      escape(accountStatus) + '</td><td>' + (actions ? '<details class="team-actions"><summary aria-label="Actions for ' +
+      escape(user.name) + '">•••</summary><div>' + actions + '</div></details>' : '') + '</td></tr>';
   }).join('');
-  return '<div class="dashboard">' + panel('Rate workbook', '<p class="muted small">Upload an Excel workbook or maintain a rate sheet in the workspace.</p>',
-    '<button class="primary" data-action="open-workbook">Manage workbook</button>') +
-    panel('Quotations awaiting review', '<div class="rows">' + (reviews || '<p class="empty">No quotations are awaiting review.</p>') +
-    '</div>') + '<div class="admin-grid">' + panel('Employees and administrators', '<div class="rows">' + users + '</div>') +
-    panel('Invite an account', '<form id="invite-form" class="stack"><label>Full name<input name="name" maxlength="100" required></label>' +
-      '<label>Work email<input type="email" name="email" maxlength="254" required></label>' +
-      '<label>Role<select name="role"><option value="employee">Employee</option><option value="admin">Administrator</option></select></label>' +
-      '<button class="primary">Create invitation</button></form>') + '</div></div>';
+  return '<div class="desk"><div class="desk-title"><div><h1>Admin desk</h1><p>Manage pricing and accounts.</p></div>' +
+    '<button class="primary" data-action="focus-invite">＋ Invite account</button></div>' +
+    '<section class="desk-card"><h2>Rate workbook</h2><div class="workbook-center">' +
+    '<svg width="48" height="55" viewBox="0 0 48 55" aria-hidden="true"><path d="M4 2H30L44 16V53H4Z M30 2V16H44" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 25L25 43M25 25L11 43" stroke="#39674d" stroke-width="4"/></svg>' +
+    '<p>Upload or maintain your pricing workbook.</p><button class="primary" data-action="open-workbook">Manage workbook</button></div></section>' +
+    '<section class="desk-card team-layout"><div class="team-list"><div class="team-head"><h2>Team members</h2><span class="team-role">' +
+    state.users.length + (state.users.length === 1 ? ' account' : ' accounts') + '</span>' +
+    '<input id="team-filter" type="search" placeholder="Search team members…" aria-label="Search team members"></div>' +
+    '<div class="team-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>' +
+    users + '</tbody></table><p hidden id="team-empty">No matching team members.</p></div></div>' +
+    '<form id="invite-form"><h3>Invite an account</h3><input aria-label="Full name" placeholder="Full name" name="name" maxlength="100" required>' +
+    '<input aria-label="Work email" placeholder="Work email" type="email" name="email" maxlength="254" required>' +
+    '<select aria-label="Role" name="role"><option value="employee">Employee</option><option value="admin">Administrator</option></select>' +
+    '<button class="primary">Create invitation</button></form></section>' +
+    (reviews ? panel('Quotations awaiting review', '<div class="rows">' + reviews + '</div>') : '') + '</div>';
 }
 
 function leadPage() {
@@ -273,9 +285,11 @@ function leadPage() {
   const admin = state.user.role === 'admin';
   const fields = lead?.data.fields || {};
   const owner = state.leads.find(row => row.id === lead?.id)?.owner_name;
-  const list = state.leads.map(item => '<button class="lead-select ' + (lead?.id === item.id ? 'selected' : '') +
+  const list = state.leads.map(item => '<div class="client-entry"><button class="lead-select ' + (lead?.id === item.id ? 'selected' : '') +
     '" data-lead="' + escape(item.id) + '"><strong>' + escape(item.client) + '</strong><span>' +
-    escape([item.data.fields['Lead Stage'], item.owner_name].filter(Boolean).join(' · ')) + '</span></button>').join('');
+    escape([item.data.fields['Lead Stage'], item.owner_name].filter(Boolean).join(' · ')) + '</span></button>' +
+    '<details class="client-actions"><summary aria-label="Options for ' + escape(item.client) + '">•••</summary>' +
+    '<button type="button" data-action="delete-lead" data-target="' + escape(item.id) + '">Permanently delete lead</button></details></div>').join('');
   const sidebar = '<aside class="clients"><button class="primary" data-action="new-lead">＋ New lead</button>' +
     '<input type="search" id="find-lead" aria-label="Search leads" placeholder="Search leads" value="' + escape(state.leadSearch) + '">' +
     '<h2>Clients</h2><div class="client-list">' + list + '</div><p id="no-client" hidden>No matching clients</p>' +
@@ -316,17 +330,10 @@ function leadPage() {
     '</tbody></table></div><div class="controls"><button type="button" data-action="extra-field">＋ Add field</button>' +
     '<small>New fields become Excel columns</small></div></form><h2>Contacts</h2><div class="sheet-scroll"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th></tr></thead><tbody>' +
     (contacts || '<tr><td colspan="4">No contacts yet.</td></tr>') + '</tbody></table></div>';
-  const sharing = admin ? panel('Manage access', '' +
-    '<form id="lead-share" class="stack"><label>Employee email<input name="email" type="email" required></label>' +
-    '<label>Access<select name="enabled"><option value="true">Grant</option><option value="false">Revoke</option></select></label>' +
-    '<button>Update access</button></form><p class="small muted">' +
-    state.leadMembers.map(member => escape(member.email)).join(' · ') + '</p>' +
-    '<button data-action="delete-lead" style="color:#a12015">Permanently delete lead</button>') : '';
   return start + toolbar + '<div class="lead-title"><h1>' + escape(lead.client) + '</h1><span>' +
     escape(fields['Lead Stage'] || 'New lead') + '</span><small>Owner · ' + escape(owner) + '</small>' +
     (state.editLead ? '<button form="lead-fields" class="primary push">Save</button><button data-action="cancel-lead">Cancel</button>' :
       '<button class="push" data-action="edit-lead">✎ Edit</button>') +
-    (admin ? '<details class="lead-options"><summary aria-label="Lead options">•••</summary>' + sharing + '</details>' : '') +
     '</div><div class="register-tabs"><button data-action="sheet-tab" aria-pressed="' + !state.historyTab + '">Lead sheet</button>' +
     '<button data-action="events-tab" aria-pressed="' + Boolean(state.historyTab) + '">Conversation history</button></div>' +
     (state.historyTab ? assistant + '<div class="rows">' + (events || '<p>No conversations yet.</p>') + '</div>' : sheet) + '</section></div>';
@@ -335,7 +342,7 @@ function leadPage() {
 function filterClients() {
   const term = (state.leadSearch || '').trim().toLowerCase();
   let visible = 0;
-  for (const button of document.querySelectorAll('.client-list button')) {
+  for (const button of document.querySelectorAll('.client-list .client-entry')) {
     button.hidden = !button.textContent.toLowerCase().includes(term);
     if (!button.hidden) visible++;
   }
@@ -354,14 +361,14 @@ async function saveLeadFields(fields) {
 
 async function openLead(id) {
   const result = await api('/leads/' + id + '/detail');
-  Object.assign(state, {lead: result.lead, leadQuestion: result.question, leadEvents: result.events, leadMembers: result.members});
+  Object.assign(state, {lead: result.lead, leadQuestion: result.question, leadEvents: result.events});
 }
 
 async function loadLeads() {
   state.leads = await api('/leads');
   const id = state.leads.find(lead => lead.id === state.lead?.id)?.id || state.leads[0]?.id;
   if (id) await openLead(id);
-  else Object.assign(state, {lead: null, leadEvents: [], leadMembers: [], leadQuestion: ''});
+  else Object.assign(state, {lead: null, leadEvents: [], leadQuestion: ''});
 }
 
 function rateWorkbookPage() {
@@ -648,6 +655,7 @@ async function click(button) {
   }
   const {action, view, pane, quote, suggestion, request, access, decision, user, active} = button.dataset;
   if (view) {
+    if (view === 'leads' && state.user.role !== 'admin') return;
     if (state.view === 'workbook' && workbook.priceDirty && !confirm('Leave unpublished price changes?')) return;
     if (state.view === 'workbook' && workbook.dirty && !confirm('Leave the rate workbook without saving your changes?')) return;
     if (state.view === 'workbook') workbook.dirty = false;
@@ -662,6 +670,10 @@ async function click(button) {
     workbook.pricePage = 0;
     workbook.priceQuery = '';
     return render();
+  }
+  if (action === 'focus-invite') {
+    document.querySelector('#invite-form input').focus();
+    return;
   }
   if (action === 'new-lead') {
     const form = modal('New lead', '<label>Company name<input required name="client" maxlength="160"></label>', 'Open or create lead');
@@ -869,10 +881,10 @@ async function click(button) {
     return;
   }
   if (action === 'delete-lead') {
-    const lead = state.lead;
+    const lead = state.leads.find(item => item.id === button.dataset.target);
     if (!lead || !confirm('Permanently delete ' + lead.client + ' and its contacts, history and access grants? Quotes and backups stay saved. This cannot be undone.')) return;
     await api('/leads/' + lead.id, {method: 'DELETE', data: {revision: lead.revision}});
-    state.lead = null;
+    if (state.lead?.id === lead.id) state.lead = null;
     await loadLeads();
     render();
     return;
@@ -931,12 +943,6 @@ app.addEventListener('submit', async event => {
       state.leads = await api('/leads');
       render();
       toast('Lead details saved.');
-    } else if (form.id === 'lead-share') {
-      state.leadMembers = await api('/leads/' + state.lead.id + '/members', {
-        method: 'POST', data: {email: values.email, enabled: values.enabled === 'true'},
-      });
-      render();
-      toast('Lead access updated.');
     } else if (form.id === 'dialog-form') {
       if (form.handleSubmit) await form.handleSubmit(values);
       else document.querySelector('#dialog').close();
@@ -1120,7 +1126,7 @@ async function loadWorkspace() {
   const path = location.pathname.replace(/\/$/, '') || '/';
   let view = Object.keys(viewPaths).find(key => viewPaths[key] === path);
   if (!view) view = state.user.role === 'admin' && path === '/admin/login' ? 'admin' : 'quotes';
-  if (['admin', 'workbook'].includes(view) && state.user.role !== 'admin') view = 'quotes';
+  if (['admin', 'workbook', 'leads'].includes(view) && state.user.role !== 'admin') view = 'quotes';
   setView(view, {replace: true});
   await refresh();
   if (view === 'workbook') await loadWorkbooks();
@@ -1169,6 +1175,15 @@ document.addEventListener('click', event => {
 });
 
 app.addEventListener('input', event => {
+  if (event.target.id === 'team-filter') {
+    const term = event.target.value.trim().toLowerCase();
+    const rows = [...document.querySelectorAll('.team-list tbody tr')];
+    rows.forEach((row,i) => {
+      const user = state.users[i];
+      row.hidden = ![user.name,user.email,user.role,row.cells[2].textContent].join(' ').toLowerCase().includes(term);
+    });
+    document.querySelector('#team-empty').hidden = rows.some(row => !row.hidden);
+  }
   if (event.target.id === 'find-lead') {
     state.leadSearch = event.target.value;
     filterClients();
