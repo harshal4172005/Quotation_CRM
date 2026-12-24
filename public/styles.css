@@ -325,10 +325,6 @@ dialog::backdrop{background:#1118}
 .register #lead-fields .controls {padding:9px 0 18px}
 .register #lead-fields button {color:#b53516;border:0}
 .register #lead-fields small {color:var(--muted);border-left:1px solid var(--line);padding-left:12px}
-.lead-options {position:relative}
-.lead-options summary {cursor:pointer;list-style:none;border:1px solid var(--line);padding:9px;border-radius:7px}
-.lead-options .panel {position:absolute;right:0;width:min(330px,85vw);z-index:9;background:#fffcf8;box-shadow:0 12px 34px #24170520;max-height:65dvh;overflow:auto;padding:14px}
-.lead-options .panel h2 {font-size:1rem}
 .register .sheet-scroll {overflow:auto}
 @media(max-width:760px){
   .register {display:block}
@@ -346,3 +342,70 @@ dialog::backdrop{background:#1118}
   .register-head h2 {font-size:1.15rem}
 }
 .shell[data-view=leads] .studio-footer{display:none}
+
+/* Account administration */
+.desk-nav {display:none}
+.shell[data-view=admin] {background:linear-gradient(175deg,#fffaf4 78%,#f9e8db);--line:#dcccbc;--surface:#fffaf5}
+.shell[data-view=admin] .topbar,.shell[data-view=admin] .studio-footer {display:none}
+.shell[data-view=admin] .main {padding:clamp(22px,3vw,52px) 4vw;min-width:0}
+.desk {display:grid;gap:24px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.desk-title,.team-head,.team-person {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.desk-title {justify-content:space-between;margin-bottom:10px}
+.desk-title h1 {font-size:clamp(2rem,2.8vw,3.2rem);letter-spacing:-.055em;line-height:1.14}
+.desk-title p {font-size:1.1rem;margin:8px 0 0}
+.desk .primary {border-radius:9px;padding:12px 24px;background:#111;color:white;letter-spacing:0;text-transform:none;font-family:inherit;font-size:1rem}
+.desk-card {border:1px solid #cdbba9;border-radius:15px;padding:clamp(16px,1.65vw,30px);background:#fffaf582;min-width:0}
+.desk-card h2 {font-size:clamp(1.4rem,1.85vw,2rem);letter-spacing:-.045em;margin:0}
+.desk-card>h2,.team-head {border-bottom:1px solid #cbbfaf;padding-bottom:17px}
+.workbook-center {display:grid;justify-items:center;text-align:center;gap:16px;padding-top:18px}
+.workbook-center p {margin:0;font-size:1.03rem;color:#413932}
+.team-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,30%);gap:30px}
+.team-list {min-width:0}
+.team-head input {margin-left:auto;width:min(100%,330px)}
+.team-role,.team-person span {background:#f3e7d9;border-radius:30px;padding:6px 14px;display:inline-block;font-size:.88rem}
+.team-person span {background:#f2d5c1;display:grid;place-items:center;width:40px;height:40px;padding:0}
+.team-scroll {overflow:auto;margin-top:16px;border:1px solid var(--line);border-radius:10px}
+.team-scroll table {text-align:left;border-collapse:collapse;width:100%}
+.team-scroll th,.team-scroll td {text-align:left;padding:12px 20px;border-bottom:1px solid var(--line);font-size:.98rem;white-space:nowrap}
+.team-scroll th {background:#f1e5d8;font-weight:550}
+.team-scroll tr:last-child td {border-bottom:0}
+.team-actions summary {cursor:pointer;list-style:none;padding:6px 12px;border:1px solid #c7b29e;border-radius:6px;width:fit-content}
+.team-actions div {display:flex;flex-direction:column;gap:6px;padding-top:6px}
+.team-actions button:last-child {color:#aa3216}
+#invite-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-content:center;padding:16px 0 0 28px;border-left:1px solid var(--line)}
+#invite-form h3,#invite-form select,#invite-form button {grid-column:1/-1}
+#invite-form h3 {font-size:1.35rem;letter-spacing:-.04em;margin:0 0 6px}
+.desk input,.desk select {border-radius:8px;border:1px solid #cbbfb2;background:#fffaf5;padding:10px 12px;min-width:0;font:inherit;width:100%}
+@media(min-width:1050px) {
+ .shell[data-view=admin] .studio-nav {padding:0 4vw;display:grid;grid-template-columns:1fr auto 1fr}
+ .shell[data-view=admin] .nav-group {justify-self:end}
+ .desk-nav {display:flex;gap:22px}
+ .desk-nav button {border:0;border-radius:0;border-bottom:3px solid transparent;padding:18px 10px;font-size:1.05rem}
+ .desk-nav button.selected {border-bottom-color:#fa653b;font-weight:750}
+ .desk-nav .nav-icon {display:none}
+}
+@media(max-width:1049px){
+ .team-layout {grid-template-columns:minmax(0,1fr);gap:18px}
+ #invite-form {border-left:0;border-top:1px solid var(--line);padding:18px 0 0}
+ .team-head input {margin-left:0}
+}
+@media(max-width:540px){
+ #invite-form {grid-template-columns:minmax(0,1fr)}
+ .desk-title .primary {width:100%}
+ .team-scroll table,.team-scroll tbody,.team-scroll tr,.team-scroll td {display:block}
+ .team-scroll thead {display:none}
+ .team-scroll td {border:0;padding:6px 10px;white-space:normal;overflow-wrap:anywhere}
+ .team-scroll tr {padding:8px 0;border-bottom:1px solid var(--line)}
+}
+.desk .desk-title .primary,.desk #invite-form .primary,.desk .workbook-center .primary{color:white;background:#111}
+.desk .team-head #team-filter{width:min(100%,19vw)}
+@media(max-width:1050px){.desk .team-head #team-filter{width:100%}}
+
+.client-entry {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-radius:10px}
+.client-entry[hidden],.client-actions summary::-webkit-details-marker{display:none}
+.client-entry:has(.selected) {background:#ffded5}
+.client-actions summary {display:block;cursor:pointer;list-style:none;padding:10px;letter-spacing:2px}
+.client-entry:has(.client-actions[open]) {grid-template-rows:auto auto;display:grid}
+.client-actions[open] {display:contents}
+.client-actions[open] button {grid-column:1/-1;background:#fffaf6;color:#a12015;border:1px solid #edbaba;font-size:.8rem;border-radius:8px;padding:10px}
+@media(max-width:760px){.client-entry{min-width:212px}.client-list:has(details[open]){max-height:150px!important}}
