@@ -217,7 +217,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     validate(revision === row.revision, 'This quotation changed. Reload it and try again.', 409);
     store.transaction(() => {
       const result = run('UPDATE quotes SET data = ?, messages = ?, revision = revision + 1, updated = CURRENT_TIMESTAMP WHERE id = ? AND revision = ?',
-        JSON.stringify(data), JSON.stringify(messages.slice(-60)), row.id, row.revision);
+        JSON.stringify(data), JSON.stringify(messages), row.id, row.revision);
       validate(result.changes === 1, 'This quotation changed. Reload it and try again.', 409);
       const previous = JSON.parse(row.messages);
       const latest = messages.length > previous.length && messages.at(-2)?.role === 'user' ? messages.at(-2).text : '';
@@ -299,19 +299,24 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   });
 
   app.post('/api/quotes', (req, res) => {
-    const source = req.body?.source && get('SELECT * FROM quotes WHERE id = ? AND (owner = ? OR ?)', req.body.source, req.user.id, Number(req.user.role === 'admin'));
-    validate(!req.body?.source || source, 'Source quotation not found.', 404);
+    validate(!req.body?.source, 'Copying is disabled. Open the original conversation.', 409);
     const id = randomUUID();
     transaction(() => {
-      const {lastInsertRowid} = run('INSERT INTO quotes (id,owner,data) VALUES (?,?,?)', id, req.user.id, source?.data || JSON.stringify(blankQuote()));
+      const {lastInsertRowid} = run('INSERT INTO quotes (id,owner,data) VALUES (?,?,?)', id, req.user.id, JSON.stringify(blankQuote()));
       const number = 'Q-' + new Date().getUTCFullYear() + '-' + String(lastInsertRowid).padStart(3, '0');
       run('UPDATE quotes SET number = ? WHERE id = ?', number, id);
-      activity(req.user, id, source ? 'Prior quotation copied' : 'Draft created', source?.number || '');
+      activity(req.user, id, 'Draft created', '');
     });
     res.status(201).json(viewQuote(get('SELECT * FROM quotes WHERE id = ?', id)));
   });
 
-  app.get('/api/quotes/:id', (req, res) => res.json(viewQuote(quoteFor(req))));
+  app.get('/api/quotes/:id', (req, res) => {
+    const quote = viewQuote(quoteFor(req));
+    const original = get(`SELECT q.id, q.number FROM activity a JOIN quotes q ON q.number = a.detail
+      WHERE a.quote_id = ? AND a.event = 'Prior quotation copied' AND (q.owner = ? OR ?)
+      ORDER BY a.seq LIMIT 1`, quote.id, req.user.id, Number(req.user.role === 'admin'));
+    res.json({...quote, original});
+  });
   app.get('/api/rates', (req, res) => res.json(rates.published(req.query.q)));
   app.get('/api/knowledge/regions', (_, res) => res.json((knowledge.current()?.regions || [])
     .filter(region => region.region !== 'INTL').map(({name, currency}) => ({name, currency}))));
