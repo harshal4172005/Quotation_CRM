@@ -30,7 +30,7 @@ function factsFromBrief(message, answers) {
   if (timeline && /\b(?:launch|deliver|within|start|kickoff|timeline|want)\b/i.test(message)) answers.timeline = timeline[0];
 }
 
-export async function guidedQuote(message, knowledge, current, env = process.env) {
+export async function guidedQuote(message, knowledge, current, env = process.env, history = []) {
   const saved = current.knowledge?.sales;
   const answer = clean(message);
   if (!knowledge || /\b(?:internal floor|margin|private pricing|floor price)\b/i.test(message) ||
@@ -42,8 +42,10 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   if (phone) answers.contactPhone = phone.trim();
   let prepared = current;
   const asked = saved?.asked;
-  if (asked && answer && answer.length <= 500 && !/\b(?:new quotation|different client|another project|start over|how much|what is|what are)\b/i.test(message)) {
-    if (asked === 'client') {
+  if (asked && answer && !answer.includes('?') && answer.length <= 500 && !/\b(?:new quotation|different client|another project|start over|how much|what is|what are)\b/i.test(message)) {
+    if (asked === 'scope') {
+      answers.scope = [answers.scope, answer].filter(Boolean).join(' | ').slice(-500);
+    } else if (asked === 'client') {
       const name = message.match(/\bclient(?:\s+name)?\s*(?::|=|\bis\b)\s*(.+?)(?=[,;\n]|$)/i)?.[1] || answer;
       if (!skipped(name)) { prepared = applyPatch(prepared, {client: clean(name)}); answers.client = clean(name); }
     } else if (asked === 'country') {
@@ -74,7 +76,7 @@ export async function guidedQuote(message, knowledge, current, env = process.env
       answers.contactName = answer;
     }
   }
-  const result = await quoteMaster(message, knowledge, prepared, env);
+  const result = await quoteMaster(message, knowledge, prepared, env, history);
   if (!result) return null;
   const data = result.data;
   if (pair) data.client = clean(pair[2]);
@@ -87,7 +89,7 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   if (data.knowledge?.country) answers.country = data.knowledge.country;
   factsFromBrief(message, answers);
   if (data.delivery) answers.timeline = data.delivery;
-  if (asked === 'users') {
+  if (asked === 'users' && !answer.includes('?')) {
     const city = message.match(/\b(?:for|in)\s+([a-z]+)\s*,?\s+india\b/i)?.[1];
     if (city) answers.city = city[0].toUpperCase() + city.slice(1);
     answers.requirements = answer;
@@ -103,12 +105,21 @@ export async function guidedQuote(message, knowledge, current, env = process.env
     'timeline', 'budget', 'contact', 'terms'];
   const next = order.find(key => !(key === 'users' && answers.requirements) && !answers[key] && !(key === 'client' && data.client) &&
     !(key === 'country' && data.knowledge?.country));
-  const remaining = next === 'terms' && data.payment && data.validity ? '' : next;
+  const fallback = next === 'terms' && data.payment && data.validity ? '' : next;
+  const suggestion = result.guidance;
+  const field = suggestion?.field;
+  const followup = field === 'scope' && !skipped(answer) && suggestion.question !== saved?.question &&
+    !history.some(turn => turn.role === 'assistant' && turn.text.includes(suggestion.question));
+  const useModel = followup || (field && order.includes(field) && !answers[field] &&
+    !(field === 'client' && data.client) && !(field === 'country' && data.knowledge?.country) &&
+    !(field === 'terms' && data.payment && data.validity) && !(field === 'users' && answers.requirements));
+  const remaining = useModel ? field : fallback;
+  const question = useModel && field !== 'terms' ? suggestion.question : questions[remaining];
 
   const needsReview = data.knowledge?.master?.themeMode === 'bespoke' ||
     data.knowledge?.master?.reviewRequired;
   const stage = data.client ? (remaining || !data.items.length ? 'Qualifying' : needsReview ? 'Quote needs review' : 'Quote ready') : 'New lead';
-  const sales = {answers, asked: remaining, stage, brief: saved?.brief || message.slice(0, 500)};
+  const sales = {answers, asked: remaining, question, stage, brief: saved?.brief || message.slice(0, 500)};
   if (platform === 'Shopify' && data.items.length) {
     data.title = answers.products ? 'Shopify T-shirt store' : 'Shopify store';
     if (answers.paymentProvider && data.knowledge.master.signature === JSON.stringify(data.items)) {
@@ -128,9 +139,11 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   if (estimate && (!saved || JSON.stringify(data.items) !== JSON.stringify(current.items) ||
       /\b(?:price|estimate|how much|cost)\b/i.test(message))) text += '\n\n' + estimate;
   if (platform === 'Shopify' && !saved) text += '\n\nA new design may cost extra. Shopify plans, paid apps and payment fees are separate.';
-  if (remaining) text += '\n\n' + questions[remaining] + (optional.has(remaining) ? ' You can also say “skip”.' : '');
+  if (!codes.length && !useModel) return {...result, data: responseData, text: result.text};
+  if (remaining) text += '\n\n' + question + (optional.has(remaining) ? ' You can also say “skip”.' : '');
   else if (needsReview) text += '\n\nAsk an admin to check the work before sending this quote.';
   else if (data.items.length) text += '\n\nYour draft is ready. Check the price and details, then ask for approval.';
   else text += '\n\nAsk an admin to check the price before sending this quote.';
+  if (result.model === 'local' && env.AI_ORDER !== 'local') text += '\n\nNemotron is unavailable. I used the saved checklist for this reply.';
   return {...result, data: responseData, text};
 }
