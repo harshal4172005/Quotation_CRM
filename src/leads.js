@@ -202,11 +202,11 @@ export function leadRegister(store) {
     const oldSales = before.knowledge?.sales;
     if (sales) {
       if (sales.stage !== oldSales?.stage) fields['Lead Stage'] = sales.stage;
-      if (sales.brief !== oldSales?.brief) fields.Project = sales.brief;
-      const labels = {country: 'Country', theme: 'Shopify Theme', catalog: 'Product Count', shipping: 'Shipping',
+      if (sales.brief !== oldSales?.brief || data.client !== before.client) fields.Project = sales.brief;
+      const labels = {paymentProvider: 'Payment Provider', products: 'Products', country: 'Country', theme: 'Shopify Theme', catalog: 'Product Count', shipping: 'Shipping',
         pages: 'Pages', users: 'Users', timeline: 'Timeline', budget: 'Budget'};
       for (const [key, label] of Object.entries(labels)) {
-        if (sales.answers[key] && sales.answers[key] !== oldSales?.answers?.[key]) fields[label] = sales.answers[key];
+        if (sales.answers[key] && (data.client !== before.client || sales.answers[key] !== oldSales?.answers?.[key])) fields[label] = sales.answers[key];
       }
       if (sales.answers.contactEmail && sales.answers.contactEmail !== oldSales?.answers?.contactEmail &&
           !contacts.some(contact => contact.email === sales.answers.contactEmail)) {

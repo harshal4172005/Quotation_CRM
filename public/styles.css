@@ -278,3 +278,12 @@ dialog::backdrop{background:#1118}
   .chat-column .region-bar>div:first-child:before {font-size:.88rem}
   .main-menu[open] .nav {position:static}
 }
+@media screen {
+  .shell .studio-nav {width:100%; max-width:none; margin:0; padding:0 22px; height:68px; background:#fffcf8; position:relative; z-index:20}
+  .shell .main {max-width:none; margin:0; padding:24px 22px}
+  .shell .dashboard {max-width:none;width:100%}
+}
+@media screen and (max-width:760px) {
+  .shell .studio-nav {height:auto;min-height:64px;padding:10px 14px}
+  .shell .main {padding:16px 14px}
+}
