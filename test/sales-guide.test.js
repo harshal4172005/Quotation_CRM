@@ -43,10 +43,10 @@ test('guides a nontechnical salesperson and records a qualified scope', async ()
   result = await guidedQuote('Priya Shah, priya@example.com', knowledge, result.data, env);
   assert.match(result.text, /half now/);
   result = await guidedQuote('use suggested terms', knowledge, result.data, env);
-  assert.match(result.text, /tax rate/);
-  result = await guidedQuote('18%', knowledge, result.data, env);
+  assert.doesNotMatch(result.text, /tax|gst/i);
+
   assert.equal(result.data.knowledge.sales.stage, 'Quote ready');
-  assert.equal(result.data.gst, 18);
+  assert.equal(result.data.gst, 0);
   assert.equal(result.data.knowledge.sales.answers.contactEmail, 'priya@example.com');
   assert.equal(result.data.items.length, 2);
 });

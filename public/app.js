@@ -192,9 +192,9 @@ function preview(quote) {
   const pdf = grant(quote, 'pdf');
   const rows = data.items.map((item, index) => '<tr><td>' + escape(item.description) + (item.scope ? '<br>' + escape(item.scope) : '') + (item.billing === 'monthly' ? '<br>Monthly' : '') + '</td><td>' + item.quantity +
     '</td><td>' + quoteMoney.format(item.rate) + '</td><td>' + quoteMoney.format(totals.lines[index] / 100) + '</td></tr>').join('');
-  const recurring = totals.monthly ? '<div><span>Monthly subtotal</span><span>' + quoteMoney.format(totals.monthly.subtotal / 100) +
+  const recurring = totals.monthly ? (totals.monthly.tax ? '<div><span>Monthly subtotal</span><span>' + quoteMoney.format(totals.monthly.subtotal / 100) +
     '</span></div><div><span>Monthly tax</span><span>' + quoteMoney.format(totals.monthly.tax / 100) +
-    '</span></div><div class="total"><span>Monthly total</span><span>' + quoteMoney.format(totals.monthly.total / 100) + '</span></div>' : '';
+    '</span></div>' : '') + '<div class="total"><span>Monthly total</span><span>' + quoteMoney.format(totals.monthly.total / 100) + '</span></div>' : '';
   const actions = [
     editableByUser ? '<button data-action="edit">Edit details</button><button class="primary" data-action="submit" ' + (quote.missing.length ? 'disabled title="Complete the missing fields"' : '') + '>Request approval</button>' : '',
     isAdmin && quote.status === 'In review' ? '<button data-action="review-changes">Request changes</button><button class="primary" data-action="review-approve">Approve quotation</button>' : '',
@@ -207,9 +207,9 @@ function preview(quote) {
     escape(state.user.email) + ' · ' + escape(quote.number) + '"><div class="paper-top">' + paperBrand() + '<div class="paper-ref"><strong>QUOTATION</strong><br>' +
     escape(quote.number) + '</div></div>' + (data.title ? '<h3>' + escape(data.title) + '</h3>' : '') + '<strong>' + escape(data.client || 'Client pending') + '</strong><p class="paper-address">' + escape(data.address) +
     '</p><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="4">Line items pending</td></tr>') + '</tbody></table><div class="totals"><div><span>Subtotal</span><span>' +
+    (rows || '<tr><td colspan="4">Line items pending</td></tr>') + '</tbody></table><div class="totals">' + (totals.tax ? '<div><span>Subtotal</span><span>' +
     quoteMoney.format(totals.subtotal / 100) + '</span></div><div><span>' + (currency === 'INR' ? 'GST ' : 'Tax ') + (data.gst == null ? 'pending' : data.gst + '%') + '</span><span>' +
-    quoteMoney.format(totals.tax / 100) + '</span></div><div class="total"><span>' + (totals.monthly ? 'One-time total' : 'Total') + '</span><span>' + quoteMoney.format(totals.total / 100) +
+    quoteMoney.format(totals.tax / 100) + '</span></div>' : '') + '<div class="total"><span>' + (totals.monthly ? 'One-time total' : 'Total') + '</span><span>' + quoteMoney.format(totals.total / 100) +
     '</span></div>' + recurring + '</div></article><dl class="terms">' + Object.entries(termLabels).filter(([key]) =>
       ['delivery', 'validity', 'payment', 'notes'].includes(key) || data[key]).map(([key, label]) =>
       '<div><dt class="muted">' + label + '</dt><dd>' + escape(data[key] || (key === 'notes' ? '—' : 'Pending')) + '</dd></div>').join('') +
@@ -568,14 +568,13 @@ function edit() {
   const extended = [['deliverables','Deliverables'], ['assumptions','Assumptions'], ['exclusions','Exclusions'], ['notes','Notes']];
   const form = modal('Edit quotation', '<div class="editor-grid">' + fields.map(([key, title]) =>
     '<label>' + title + '<input name="' + key + '" value="' + escape(quote.data[key]) + '" maxlength="' + (key === 'title' ? '100' : '240') + '"></label>').join('') +
-    '<label>' + ((quote.data.currency || 'INR') === 'INR' ? 'GST' : 'Tax') + ' (%)<input name="gst" type="number" min="0" max="100" step=".01" value="' + escape(quote.data.gst) + '"></label></div>' +
+    '</div>' +
     '<details><summary>Proposal details</summary><div class="stack">' + extended.map(([key, label]) => '<label>' + label + '<textarea maxlength="1200" name="' + key + '">' +
       escape(quote.data[key]) + '</textarea></label>').join('') + '</div></details><h3>Line items</h3>' +
     '<div class="stack" id="editor-items">' + quote.data.items.map(itemRow).join('') + '</div><div><button type="button" data-action="add-item">＋ Add item</button></div>', 'Save details');
   form.handleSubmit = async () => {
     const values = Object.fromEntries(new FormData(form));
     const data = Object.fromEntries([...fields, ...extended].map(([key]) => [key, values[key]]));
-    data.gst = values.gst === '' ? null : Number(values.gst);
     data.items = [...form.querySelectorAll('.item-fields')].map(row =>
       Object.fromEntries([...row.querySelectorAll('input,select,textarea')].map(input => [input.name, input.value])));
     state.quote = await api('/quotes/' + quote.id, {method: 'PATCH', data: {data, revision: quote.revision}});
