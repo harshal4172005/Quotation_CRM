@@ -264,8 +264,11 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     const isAdmin = req.user.role === 'admin';
     const query = "SELECT quotes.id, number, status, updated, json_extract(data, '$.client') AS client, users.name AS owner FROM quotes JOIN users ON users.id = quotes.owner";
     const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
-    res.json(all(query + ' WHERE (? OR quotes.owner = ?) AND (instr(lower(number),lower(?)) > 0 OR instr(lower(json_extract(data, \'$.client\')),lower(?)) > 0 OR ? = \'\') ORDER BY updated DESC, seq DESC LIMIT 150',
-      Number(isAdmin), req.user.id, search, search, search));
+    const terms = search.split(/\s+/).filter(Boolean).slice(0, 10);
+    const filters = terms.map(() => "instr(lower(number || ' ' || data || ' ' || messages), lower(?)) > 0");
+    const where = ['(? OR quotes.owner = ?)', ...filters].join(' AND ');
+    res.json(all(query + ' WHERE ' + where + ' ORDER BY updated DESC, seq DESC LIMIT 150',
+      Number(isAdmin), req.user.id, ...terms));
   });
 
   app.post('/api/quotes', (req, res) => {

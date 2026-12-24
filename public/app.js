@@ -96,12 +96,12 @@ function render() {
   const subtitles = {quotes: 'Talk through the scope. Build the quote as you go.', leads: 'One client, every conversation. Keep the details together.', permissions: 'Review requests and active permissions.', activity: 'A record of workspace activity.', admin: 'Review quotes and manage accounts.', workbook: 'Maintain the rates and knowledge behind your quotes.'};
   app.innerHTML = '<div class="shell" data-view="' + state.view + '" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
     '<button class="mobile-menu" data-action="menu" aria-expanded="' + state.menu + '">Menu ' + (state.menu ? '×' : '☰') + '</button><div class="nav-group">' +
-    '<nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('leads', '◎', 'Leads') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
-    navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav>' +
+    '<details class="main-menu"><summary aria-label="Menu">&#9776; Menu</summary><nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + navItem('leads', '◎', 'Leads') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
+    navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav></details>' +
     '<div class="profile"><span>' + escape(user.name) + '</span><button data-action="logout">Sign out ↗</button></div></div></header>' +
     '<main class="main"><header class="topbar"><div class="heading"><span class="eyebrow">P3Q · ' +
     (state.view === 'quotes' ? 'Instant estimate, zero fluff' : 'Operations / ' + state.view) + '</span><h1>' + titles[state.view] + '</h1><p>' + subtitles[state.view] +
-    '</p></div>' + (state.view === 'quotes' ? '<span class="watermark-badge">● &nbsp; Watermarked previews</span>' : '') + '</header>' +
+    '</p></div>' + '</header>' +
     (state.view === 'quotes' ? workspace() : state.view === 'leads' ? leadPage() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : state.view === 'workbook' ? rateWorkbookPage() : administration()) +
     '</main>' + footer() + '</div><dialog id="dialog"></dialog>';
   const thread = document.querySelector('.thread');
@@ -116,7 +116,7 @@ function workspace() {
   const quote = state.quote;
   const history = '<aside class="chat-index"><header><span class="eyebrow">Workspace</span><h2>Conversations</h2></header>' +
     '<button class="primary new-chat" data-action="new">＋ New quotation</button><div class="panel-body">' +
-    '<label><span>Search quotations</span><input id="search" type="search" placeholder="Client or quotation number" value="' + escape(state.query) + '"></label><div class="history-list" id="history-list">' +
+    '<label><span>Search quotations</span><input id="search" type="search" placeholder="Search chats, clients or quotes" value="' + escape(state.query) + '"></label><div class="history-list" id="history-list">' +
     historyRows() + '</div></div></aside>';
   const country = quote?.data.knowledge?.country || '';
   const region = '<div class="region-bar"><div><span class="index-num">01</span><span class="eyebrow">Market / currency</span></div>' +
@@ -355,7 +355,7 @@ function rateWorkbookPage() {
     '</p><div><button data-action="knowledge-upload">Upload and publish pricing Excel (.xlsx)</button><input id="knowledge-file" type="file" accept=".xlsx" hidden></div>' +
     '<p class="small muted">The workbook is scanned into the sections below. Publish price changes after reviewing them.</p></div>');
   return '<div class="dashboard rate-workbook">' + knowledgePanel + pricingWorkspace() + panel('Legacy rate sheet', editor, '<span class="small muted">' + escape(label) + '</span>') +
-    panel('Excel workbook library', library) + '</div>';
+    '<details><summary>Archived spreadsheets</summary>' + library + '</details>' + '</div>';
 }
 
 const priceTabs = {prices: 'Regional prices', services: 'Services', regions: 'Countries', questions: 'Discovery questions', addOns: 'Add-ons'};
