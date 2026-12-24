@@ -98,12 +98,12 @@ export function makePdf({number, data, created, updated}, env = process.env) {
     label('Delivery window', left, y, 235);
     draw(data.delivery, left, y + 15, 225, {strong: true});
   }
-  totalLine('Subtotal', total.subtotal);
-  totalLine((currency === 'INR' ? 'GST' : 'Tax') + ' ' + data.gst + '%', total.tax);
+  if (total.tax) totalLine('Subtotal', total.subtotal);
+  if (total.tax) totalLine((currency === 'INR' ? 'GST' : 'Tax') + ' ' + data.gst + '%', total.tax);
   totalLine(total.monthly ? 'One-time total' : 'Total', total.total, true);
   if (total.monthly) {
-    totalLine('Monthly subtotal', total.monthly.subtotal);
-    totalLine('Monthly tax', total.monthly.tax);
+    if (total.monthly.tax) totalLine('Monthly subtotal', total.monthly.subtotal);
+    if (total.monthly.tax) totalLine('Monthly tax', total.monthly.tax);
     totalLine('Monthly total', total.monthly.total, true);
   }
 

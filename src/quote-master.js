@@ -94,10 +94,8 @@ export async function quoteMaster(message, knowledge, current, env = process.env
   } else {
     const payment = message.match(/\bpayment terms\s*:\s*([^\n;]+)/i);
     const validity = message.match(/\bvalid(?:ity)?\s*(?:for|:)?\s*(\d+\s+(?:days?|weeks?|months?))/i);
-    const gst = message.match(/\b(?:GST|tax)\s*(?:rate\s*)?:?\s*(\d+(?:\.\d+)?)\s*%/i);
     if (payment) patch.payment = payment[1].trim().slice(0, 240);
     if (validity) patch.validity = validity[1];
-    if (gst && Number(gst[1]) <= 100) patch.gst = Number(gst[1]);
   }
   const entries = route ? codes.map(code => ({
     service: knowledge.services.find(row => row.code === code),
@@ -136,7 +134,7 @@ export async function quoteMaster(message, knowledge, current, env = process.env
   else {
     reply += '\n\nPublished starting rates · ' + route.name + '\n' + lines.join('\n') +
       '\n\nIndicative starting estimate: ' + format(route.currency, oneTime) + ' one-time' +
-      (monthly ? ' + ' + format(route.currency, monthly) + '/month' : '') + ', before tax.';
+      (monthly ? ' + ' + format(route.currency, monthly) + '/month' : '') + '.';
     reply += patch.items ? '\nAdded the starting scope to the draft for review.' : '\nExisting draft items were kept. Review the estimate before changing them.';
     if (platform) {
       reply += '\nAssumes standard Shopify storefront and checkout configuration. Custom design effort needs scope confirmation. Shopify subscriptions, paid apps, themes and gateway fees are separate.';

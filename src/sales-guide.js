@@ -14,7 +14,6 @@ const questions = {
   budget: 'How much do they want to spend?',
   contact: 'Who should we contact? Share their name and email if you have them.',
   terms: 'Should we ask for half now and half before delivery, and keep the price open for 15 days? Say “yes” to use these terms.',
-  tax: 'What tax rate should we use? You can say “not sure” and ask an admin to check.',
 };
 const optional = new Set(['budget', 'contact']);
 const skipped = value => unsure.test(value) || /^(?:not shared|not provided|no|none)[.! ]*$/i.test(value);
@@ -54,10 +53,6 @@ export async function guidedQuote(message, knowledge, current, env = process.env
         const validity = message.match(/\bvalid(?:ity)?\s*(?:for|:)\s*(\d+\s+(?:days?|weeks?|months?))/i)?.[1];
         prepared = applyPatch(prepared, {...(payment ? {payment} : {}), ...(validity ? {validity} : {})});
       }
-    } else if (asked === 'tax') {
-      const rate = answer.match(/\b(\d+(?:\.\d{1,2})?)\s*%?\s*$/)?.[1];
-      if (rate !== undefined && Number(rate) <= 100) prepared = applyPatch(prepared, {gst: Number(rate)});
-      else if (skipped(answer)) answers.tax = 'Needs review';
     } else if (asked === 'timeline') {
       if (!skipped(answer)) prepared = applyPatch(prepared, {delivery: answer});
     } else if (asked === 'theme' && /\b(?:scratch|bespoke|new|fully custom)\b/i.test(answer)) {
@@ -91,12 +86,12 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   const codes = data.knowledge?.master?.codes || [];
   const order = ['client', 'country', ...(platform === 'Shopify' ? ['theme','catalog','shipping'] :
     codes.some(code => code.startsWith('WEB')) ? ['pages'] : codes.some(code => /^(?:ERP|APP)-/.test(code)) ? ['users'] : []),
-    'timeline', 'budget', 'contact', 'terms', 'tax'];
+    'timeline', 'budget', 'contact', 'terms'];
   const next = order.find(key => !answers[key] && !(key === 'client' && data.client) &&
     !(key === 'country' && data.knowledge?.country));
-  const pending = next === 'terms' && data.payment && data.validity ? '' : next === 'tax' && data.gst != null ? '' : next;
-  const remaining = pending || (next === 'terms' && data.gst == null && !answers.tax ? 'tax' : '');
-  const needsReview = answers.tax === 'Needs review' || data.knowledge?.master?.themeMode === 'bespoke' ||
+  const remaining = next === 'terms' && data.payment && data.validity ? '' : next;
+
+  const needsReview = data.knowledge?.master?.themeMode === 'bespoke' ||
     data.knowledge?.master?.reviewRequired;
   const stage = data.client ? (remaining || !data.items.length ? 'Qualifying' : needsReview ? 'Quote needs review' : 'Quote ready') : 'New lead';
   const sales = {answers, asked: remaining, stage, brief: saved?.brief || message.slice(0, 500)};
@@ -114,13 +109,13 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   const estimateEnd = result.text.indexOf('\nAdded the starting scope');
   const estimate = priceStart >= 0 && estimateEnd > priceStart
     ? result.text.slice(priceStart, estimateEnd).replace(/Published starting rates/, 'Estimated starting price')
-      .replace(/^[A-Z]+-\d+ · /gm, '') : '';
+       .replace('Indicative starting estimate', 'Total').replace(/^[A-Z]+-\d+ · /gm, '') : '';
   let text = !saved ? 'I’ll put together a first quote.' : 'Got it.';
   if (estimate && (!saved || JSON.stringify(data.items) !== JSON.stringify(current.items) ||
       /\b(?:price|estimate|how much|cost)\b/i.test(message))) text += '\n\n' + estimate;
   if (platform === 'Shopify' && !saved) text += '\n\nA new design may cost extra. Shopify plans, paid apps and payment fees are separate.';
   if (remaining) text += '\n\n' + questions[remaining] + (optional.has(remaining) ? ' You can also say “skip”.' : '');
-  else if (needsReview) text += '\n\nAsk an admin to check the work and tax before sending this quote.';
+  else if (needsReview) text += '\n\nAsk an admin to check the work before sending this quote.';
   else if (data.items.length) text += '\n\nYour draft is ready. Check the price and details, then ask for approval.';
   else text += '\n\nAsk an admin to check the price before sending this quote.';
   return {...result, data: responseData, text};

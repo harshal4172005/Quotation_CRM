@@ -15,7 +15,7 @@ export const fields = {
 export const currencies = ['INR','USD','CAD','GBP','EUR','AED','AUD','SGD'];
 
 export function blankQuote() {
-  return {client: '', address: '', items: [], gst: null, delivery: '', validity: '', payment: '', notes: '', currency: 'INR'};
+  return {client: '', address: '', items: [], gst: 0, delivery: '', validity: '', payment: '', notes: '', currency: 'INR'};
 }
 
 export function number(value, max, decimals) {
@@ -66,7 +66,7 @@ export function applyPatch(current, patch) {
 }
 
 export function missing(quote) {
-  const required = ['client', 'gst', 'delivery', 'validity', 'payment'];
+  const required = ['client', 'delivery', 'validity', 'payment'];
   return [...(quote.items.length ? [] : ['line items']), ...required
     .filter(key => quote[key] === '' || quote[key] === null)
     .map(key => key === 'gst' && (quote.currency || 'INR') !== 'INR' ? 'tax rate' : fields[key])];
