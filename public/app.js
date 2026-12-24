@@ -104,6 +104,7 @@ function render() {
     '</p></div>' + '</header>' +
     (state.view === 'quotes' ? workspace() : state.view === 'leads' ? leadPage() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : state.view === 'workbook' ? rateWorkbookPage() : administration()) +
     '</main>' + footer() + '</div><dialog id="dialog"></dialog>';
+  if (state.view === 'leads') filterClients();
   const thread = document.querySelector('.thread');
   if (thread) thread.scrollTop = thread.scrollHeight;
 }
@@ -270,22 +271,39 @@ function administration() {
 function leadPage() {
   const lead = state.lead;
   const admin = state.user.role === 'admin';
+  const fields = lead?.data.fields || {};
+  const owner = state.leads.find(row => row.id === lead?.id)?.owner_name;
   const list = state.leads.map(item => '<button class="lead-select ' + (lead?.id === item.id ? 'selected' : '') +
-    '" data-lead="' + item.id + '"><strong>' + escape(item.client) + '</strong><span class="small muted">' +
-    escape([item.data?.fields?.['Lead Stage'], item.owner_name].filter(Boolean).join(' · ')) + '</span></button>').join('');
-  const sidebar = panel('Clients', '<form id="lead-create" class="stack"><label>Client or company name' +
-    '<input name="client" maxlength="160" required></label><button class="primary">Open or create lead</button></form>' +
-    '<div class="rows lead-list">' + (list || '<p class="empty">No leads yet.</p>') + '</div>');
-  if (!lead) return '<div class="dashboard">' + sidebar + panel('Lead assistant',
-    '<p>Create or select a client to start collecting information.</p>') +
-    (admin ? panel('Excel backup', '<a href="/api/leads/export">Download lead register (.xlsx)</a>') : '') + '</div>';
+    '" data-lead="' + escape(item.id) + '"><strong>' + escape(item.client) + '</strong><span>' +
+    escape([item.data.fields['Lead Stage'], item.owner_name].filter(Boolean).join(' · ')) + '</span></button>').join('');
+  const sidebar = '<aside class="clients"><button class="primary" data-action="new-lead">＋ New lead</button>' +
+    '<input type="search" id="find-lead" aria-label="Search leads" placeholder="Search leads" value="' + escape(state.leadSearch) + '">' +
+    '<h2>Clients</h2><div class="client-list">' + list + '</div><p id="no-client" hidden>No matching clients</p>' +
+    '<div class="account-name">' + escape(state.user.name) + '</div></aside>';
+  const start = '<div class="register">' + sidebar + '<section class="lead-desk">';
+  const toolbar = '<div class="register-head"><h2>Lead register</h2>' +
+    (admin ? '<a href="/api/leads/export" class="export-link">↓ Export XLSX</a>' : '') + '</div>';
+  if (!lead) return start + toolbar + '<p>Choose New lead to add your first client.</p></section></div>';
   const events = state.leadEvents.map(event => '<div class="list-row"><div><strong>' + escape(event.name) +
     ' · ' + escape(event.source) + '</strong><p>' + escape(event.message) + '</p><span class="small muted">' +
     escape(event.created) + '</span></div></div>').join('');
-  const fields = Object.entries(lead.data.fields).map(([label, value]) => '<tr><th>' + escape(label) +
-    '</th><td>' + escape(value) + '</td></tr>').join('');
-  const contacts = lead.data.contacts.map(contact => '<tr>' + ['name','email','role','phone'].map(key =>
-    '<td>' + escape(contact[key] || '') + '</td>').join('') + '</tr>').join('');
+  const keys = [...new Set(['Project','Country','Timeline','Budget','Lead Stage','Next Action', ...Object.keys(fields)])];
+  const choices = {'Lead Stage': ['New lead','Qualifying','Quote ready','Quote needs review','Won','Lost'],
+    'Next Action': ['Call client','Send quote','Follow up','Schedule meeting','Waiting for reply'],
+    Country: state.regions.map(row => row.name)};
+  const rows = keys.map(key => {
+    const value = fields[key] || '';
+    const attrs = ' aria-label="' + escape(key) + '" data-field="' + escape(key) + '" ' + (state.editLead ? '' : 'disabled');
+    const control = choices[key] && state.editLead ? '<select' + attrs + '>' +
+      [...new Set([value,...choices[key]])].map(option => '<option value="' + escape(option) + '">' + escape(option || 'Not recorded') + '</option>').join('') + '</select>' :
+      '<input maxlength="500" placeholder="Not recorded" value="' + escape(value) + '"' + attrs + '>';
+    return '<tr><th>' + escape(key) + '</th><td>' + control + '</td></tr>';
+  }).join('');
+  const contacts = lead.data.contacts.map(contact => {
+    const mail = contact.email?.replace(/^(.{1,4})[^@]*@/, '$1•••@');
+    const phone = contact.phone ? '••••••' + contact.phone.slice(-4) : '';
+    return '<tr>' + [contact.name,contact.role,mail,phone].map(value => '<td>' + escape(value || '—') + '</td>').join('') + '</tr>';
+  }).join('');
   const assistant = panel('Lead assistant · ' + lead.client,
     '<p class="muted small">Add facts as you learn them. Name each contact separately. New labels become Excel columns.</p>' +
     '<p><strong>Next question</strong> · ' + escape(state.leadQuestion || '') + '</p>' +
@@ -293,18 +311,45 @@ function leadPage() {
     '<p>Project: Online store; Area: Surat; Budget: INR 200000; Timeline: 6 weeks</p></details>' +
     '<form id="lead-chat" class="stack"><label>Message<textarea name="message" maxlength="10000" required ' +
     'placeholder="Record a conversation or answer the next question…"></textarea></label><button class="primary">Save and ask next question</button></form>');
-  const sheet = panel('Live lead sheet', '<div class="sheet-scroll"><table class="rate-sheet"><tbody>' +
-    (fields || '<tr><td>No project details yet.</td></tr>') + '</tbody></table></div><h3>Contacts</h3>' +
-    '<div class="sheet-scroll"><table class="rate-sheet"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Phone</th></tr></thead><tbody>' +
-    (contacts || '<tr><td colspan="4">No contacts yet.</td></tr>') + '</tbody></table></div>');
-  const sharing = admin ? panel('Access and backup', '<a href="/api/leads/export">Download lead register (.xlsx)</a>' +
+  const sheet = '<form id="lead-fields"><div class="sheet-scroll"><table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>' +
+    '<tr><th>Company</th><td><input aria-label="Company" disabled value="' + escape(lead.client) + '"></td></tr>' + rows +
+    '</tbody></table></div><div class="controls"><button type="button" data-action="extra-field">＋ Add field</button>' +
+    '<small>New fields become Excel columns</small></div></form><h2>Contacts</h2><div class="sheet-scroll"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th></tr></thead><tbody>' +
+    (contacts || '<tr><td colspan="4">No contacts yet.</td></tr>') + '</tbody></table></div>';
+  const sharing = admin ? panel('Manage access', '' +
     '<form id="lead-share" class="stack"><label>Employee email<input name="email" type="email" required></label>' +
     '<label>Access<select name="enabled"><option value="true">Grant</option><option value="false">Revoke</option></select></label>' +
     '<button>Update access</button></form><p class="small muted">' +
     state.leadMembers.map(member => escape(member.email)).join(' · ') + '</p>' +
     '<button data-action="delete-lead" style="color:#a12015">Permanently delete lead</button>') : '';
-  return '<div class="dashboard">' + sidebar + assistant + sheet + sharing +
-    panel('Conversation history', '<div class="rows">' + (events || '<p class="empty">No conversations saved yet.</p>') + '</div>') + '</div>';
+  return start + toolbar + '<div class="lead-title"><h1>' + escape(lead.client) + '</h1><span>' +
+    escape(fields['Lead Stage'] || 'New lead') + '</span><small>Owner · ' + escape(owner) + '</small>' +
+    (state.editLead ? '<button form="lead-fields" class="primary push">Save</button><button data-action="cancel-lead">Cancel</button>' :
+      '<button class="push" data-action="edit-lead">✎ Edit</button>') +
+    (admin ? '<details class="lead-options"><summary aria-label="Lead options">•••</summary>' + sharing + '</details>' : '') +
+    '</div><div class="register-tabs"><button data-action="sheet-tab" aria-pressed="' + !state.historyTab + '">Lead sheet</button>' +
+    '<button data-action="events-tab" aria-pressed="' + Boolean(state.historyTab) + '">Conversation history</button></div>' +
+    (state.historyTab ? assistant + '<div class="rows">' + (events || '<p>No conversations yet.</p>') + '</div>' : sheet) + '</section></div>';
+}
+
+function filterClients() {
+  const term = (state.leadSearch || '').trim().toLowerCase();
+  let visible = 0;
+  for (const button of document.querySelectorAll('.client-list button')) {
+    button.hidden = !button.textContent.toLowerCase().includes(term);
+    if (!button.hidden) visible++;
+  }
+  const empty = document.querySelector('#no-client');
+  if (empty) empty.hidden = visible > 0;
+}
+
+async function saveLeadFields(fields) {
+  const lead = state.lead;
+  await api('/leads/' + lead.id, {method:'PATCH', data:{fields, revision:lead.revision}});
+  state.editLead = false;
+  await loadLeads();
+  render();
+  toast('Lead saved.');
 }
 
 async function openLead(id) {
@@ -618,7 +663,32 @@ async function click(button) {
     workbook.priceQuery = '';
     return render();
   }
+  if (action === 'new-lead') {
+    const form = modal('New lead', '<label>Company name<input required name="client" maxlength="160"></label>', 'Open or create lead');
+    form.handleSubmit = async values => {
+      state.lead = await api('/leads', {method:'POST', data:values});
+      Object.assign(state,{leadSearch:'',historyTab:false,editLead:false});
+      await loadLeads();
+      render();
+    };
+    return;
+  }
+  if (action === 'extra-field') {
+    const form = modal('Add field','<label>Field name<input name="label" required maxlength="60" pattern="[a-zA-Z0-9 ]+"></label><label>Value<input required name="value" maxlength="500"></label>', 'Save field');
+    form.handleSubmit = async values => {
+      const label = values.label.trim().toLowerCase().replace(/ +/g,' ').replace(/\b\w/g, c => c.toUpperCase());
+      if (Object.hasOwn(state.lead.data.fields,label)) throw new Error('This field exists. Use Edit to change it.');
+      await saveLeadFields({[label]:values.value});
+    };
+    return;
+  }
+  if (['edit-lead','cancel-lead','sheet-tab','events-tab'].includes(action)) {
+    state.editLead = action === 'edit-lead';
+    state.historyTab = action === 'events-tab';
+    return render();
+  }
   if (button.dataset.lead) {
+    state.historyTab = state.editLead = false;
     await openLead(button.dataset.lead);
     return render();
   }
@@ -842,6 +912,13 @@ app.addEventListener('submit', async event => {
       await loadWorkspace();
     } else if (form.id === 'compose') {
       await send(values.message);
+    } else if (form.id === 'lead-fields') {
+      const changed = {};
+      for (const input of form.querySelectorAll('[data-field]')) {
+        if (input.value !== (state.lead.data.fields[input.dataset.field] || '')) changed[input.dataset.field] = input.value;
+      }
+      if (!Object.keys(changed).length) { state.editLead = false; return render(); }
+      await saveLeadFields(changed);
     } else if (form.id === 'lead-create') {
       const lead = await api('/leads', {method: 'POST', data: values});
       state.lead = lead;
@@ -1088,5 +1165,12 @@ document.addEventListener('click', event => {
   panel.dataset.section = tab.dataset.section;
   for (const button of panel.querySelectorAll('button[data-section]')) {
     button.setAttribute('aria-pressed', String(button === tab));
+  }
+});
+
+app.addEventListener('input', event => {
+  if (event.target.id === 'find-lead') {
+    state.leadSearch = event.target.value;
+    filterClients();
   }
 });

@@ -287,3 +287,62 @@ dialog::backdrop{background:#1118}
   .shell .studio-nav {height:auto;min-height:64px;padding:10px 14px}
   .shell .main {padding:16px 14px}
 }
+
+/* Lead register */
+.shell[data-view=leads] {background:#fffcf8;--line:#ddd6ce;--surface:#fffcf8;--paper:#fffcf8}
+.shell[data-view=leads] .topbar,.shell[data-view=leads] .footer {display:none}
+.shell[data-view=leads] .main {padding:0;min-width:0}
+.register {display:grid;grid-template-columns:clamp(230px,19vw,350px) minmax(0,1fr);min-height:calc(100dvh - 68px)}
+.clients {background:#f9f4ee;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:16px;padding:26px 20px;min-width:0}
+.clients .primary,.clients input {padding:13px 16px;text-align:left;border-radius:9px;font-size:1rem}
+.clients h2,.lead-desk h2 {font-size:1.45rem;letter-spacing:-.04em;margin:16px 0 4px}
+.register .client-list {overflow:auto;max-height:calc(100dvh - 370px);min-height:100px}
+.register .lead-select {display:grid;width:100%;text-align:left;border:0;border-left:5px solid transparent;border-radius:9px;gap:5px;padding:13px 15px;background:transparent;overflow-wrap:anywhere}
+.register .lead-select[hidden]{display:none}
+.register .lead-select.selected {background:#ffded5;border-left-color:#f26b48}
+.register .lead-select strong {font-size:1.05rem}
+.register .lead-select span {color:#514841;font-size:.85rem}
+.account-name {margin-top:auto;padding:18px 0 0;border-top:1px solid var(--line);font-weight:600}
+.lead-desk {min-width:0;padding:0 clamp(18px,2.5vw,50px) 44px}
+.register-head,.lead-title,.register-tabs {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.register-head {padding:14px 0;border-bottom:1px solid var(--line);justify-content:space-between}
+.register-head h2 {margin:0}
+.export-link {border:1px solid #afa89f;border-radius:8px;padding:9px 14px;text-decoration:none;font-weight:600}
+.lead-title {padding:24px 0 12px}
+.lead-title h1 {font-size:clamp(1.7rem,2.45vw,3rem);overflow-wrap:anywhere;letter-spacing:-.055em;line-height:1.18}
+.lead-title>span {border-radius:20px;background:#ffded5;padding:6px 15px;color:#8c2912;font-size:.9rem}
+.lead-title small {font-size:.93rem;border-left:1px solid var(--line);padding-left:16px}
+.register-tabs {border-bottom:1px solid #a9a198;margin-bottom:22px;gap:8px}
+.register-tabs button {border:0;border-radius:0;border-bottom:3px solid transparent;font-size:1rem;color:#585451;padding:12px 10px}
+.register-tabs [aria-pressed=true] {border-color:#f0643d;color:#121212}
+.register table {width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}
+.register thead {background:#f2eae1}
+.register th,.register td {padding:9px 15px;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:.95rem;text-align:left}
+.register th {width:23%;font-weight:650}
+.register td input,.register td select {width:100%;padding:8px 12px;background:#fffdf9;color:#181512;border:1px solid #d4cbc3;opacity:1;border-radius:6px;font:inherit}
+.register td input:placeholder-shown {background:#ffe9e3;border-color:#f7af9f;font-style:italic}
+.register input:disabled {cursor:default}
+.register #lead-fields .controls {padding:9px 0 18px}
+.register #lead-fields button {color:#b53516;border:0}
+.register #lead-fields small {color:var(--muted);border-left:1px solid var(--line);padding-left:12px}
+.lead-options {position:relative}
+.lead-options summary {cursor:pointer;list-style:none;border:1px solid var(--line);padding:9px;border-radius:7px}
+.lead-options .panel {position:absolute;right:0;width:min(330px,85vw);z-index:9;background:#fffcf8;box-shadow:0 12px 34px #24170520;max-height:65dvh;overflow:auto;padding:14px}
+.lead-options .panel h2 {font-size:1rem}
+.register .sheet-scroll {overflow:auto}
+@media(max-width:760px){
+  .register {display:block}
+  .register .clients {padding:12px;gap:9px;border-bottom:1px solid var(--line)}
+  .clients h2,.account-name {display:none}
+  .client-list {display:flex;min-height:0!important;max-height:100px!important}
+  .register .lead-select {min-width:165px;width:auto;padding:8px}
+  .lead-desk {padding:0 12px 30px}
+  .lead-title {gap:8px;padding:12px 0}
+  .lead-title small {width:100%;border:0;padding:0}
+  .register th,.register td {padding:6px 4px;font-size:.84rem}
+  .register th {width:32%}
+  .register-tabs button {font-size:.87rem;padding:10px 5px}
+  .lead-desk> .sheet-scroll table {min-width:510px}
+  .register-head h2 {font-size:1.15rem}
+}
+.shell[data-view=leads] .studio-footer{display:none}
