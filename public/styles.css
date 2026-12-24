@@ -344,7 +344,6 @@ dialog::backdrop{background:#1118}
 .shell[data-view=leads] .studio-footer{display:none}
 
 /* Account administration */
-.desk-nav {display:none}
 .shell[data-view=admin] {background:linear-gradient(175deg,#fffaf4 78%,#f9e8db);--line:#dcccbc;--surface:#fffaf5}
 .shell[data-view=admin] .topbar,.shell[data-view=admin] .studio-footer {display:none}
 .shell[data-view=admin] .main {padding:clamp(22px,3vw,52px) 4vw;min-width:0}
@@ -377,12 +376,8 @@ dialog::backdrop{background:#1118}
 #invite-form h3 {font-size:1.35rem;letter-spacing:-.04em;margin:0 0 6px}
 .desk input,.desk select {border-radius:8px;border:1px solid #cbbfb2;background:#fffaf5;padding:10px 12px;min-width:0;font:inherit;width:100%}
 @media(min-width:1050px) {
- .shell[data-view=admin] .studio-nav {padding:0 4vw;display:grid;grid-template-columns:1fr auto 1fr}
+ .shell[data-view=admin] .studio-nav {padding:0 4vw;display:flex;justify-content:space-between}
  .shell[data-view=admin] .nav-group {justify-self:end}
- .desk-nav {display:flex;gap:22px}
- .desk-nav button {border:0;border-radius:0;border-bottom:3px solid transparent;padding:18px 10px;font-size:1.05rem}
- .desk-nav button.selected {border-bottom-color:#fa653b;font-weight:750}
- .desk-nav .nav-icon {display:none}
 }
 @media(max-width:1049px){
  .team-layout {grid-template-columns:minmax(0,1fr);gap:18px}

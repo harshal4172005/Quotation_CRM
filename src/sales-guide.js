@@ -115,6 +115,7 @@ export async function guidedQuote(message, knowledge, current, env = process.env
     !(field === 'terms' && data.payment && data.validity) && !(field === 'users' && answers.requirements));
   const remaining = useModel ? field : fallback;
   const question = useModel && field !== 'terms' ? suggestion.question : questions[remaining];
+  const questionSource = useModel && field !== 'terms' ? result.model : 'checklist';
 
   const needsReview = data.knowledge?.master?.themeMode === 'bespoke' ||
     data.knowledge?.master?.reviewRequired;
@@ -145,5 +146,5 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   else if (data.items.length) text += '\n\nYour draft is ready. Check the price and details, then ask for approval.';
   else text += '\n\nAsk an admin to check the price before sending this quote.';
   if (result.model === 'local' && env.AI_ORDER !== 'local') text += '\n\nNemotron is unavailable. I used the saved checklist for this reply.';
-  return {...result, data: responseData, text};
+  return {...result, questionSource, data: responseData, text};
 }

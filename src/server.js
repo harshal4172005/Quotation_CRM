@@ -404,7 +404,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
       activeChats--;
     }
     if (master) {
-      const reply = {role: 'assistant', source: 'quote-master', model: master.model, text: master.text,
+      const reply = {role: 'assistant', source: 'quote-master', model: master.model, questionSource: master.questionSource, text: master.text,
         references: master.sources, knowledgeVersion: base.version};
       saveQuote(row, master.data, [...JSON.parse(row.messages), {role: 'user', text: message}, reply], revision,
         master.data.client && leadSignal ? localDetails(message) : null);
@@ -624,13 +624,18 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
   }
 
   app.post('/api/admin/users/:id/status', (req, res) => {
-    const user = get("SELECT * FROM users WHERE id = ? AND role = 'employee' AND id NOT IN (SELECT user_id FROM removed_users)", req.params.id);
-    validate(user, 'Employee not found.', 404);
-    validate(typeof req.body.active === 'boolean', 'Choose whether the employee is active.');
+    validate(typeof req.body.active === 'boolean', 'Choose whether this account is active.');
     transaction(() => {
+      const user = get('SELECT * FROM users WHERE id = ? AND id NOT IN (SELECT user_id FROM removed_users)', req.params.id);
+      validate(user, 'Account not found.', 404);
+      validate(user.id !== req.user.id, 'Another admin must disable your account.', 409);
+      if (!req.body.active && user.role === 'admin' && user.active) {
+        const other = get("SELECT 1 FROM users WHERE role = 'admin' AND active = 1 AND (password IS NOT NULL OR id IN (SELECT user_id FROM email_verified_users)) AND id <> ?", user.id);
+        validate(other, 'Keep one active administrator.', 409);
+      }
       run('UPDATE users SET active = ? WHERE id = ?', Number(req.body.active), user.id);
       if (!req.body.active) revokeAccountAccess(user.id);
-      activity(req.user, null, req.body.active ? 'Employee enabled' : 'Employee disabled', user.email);
+      activity(req.user, null, (user.role === 'admin' ? 'Administrator' : 'Employee') + (req.body.active ? ' enabled' : ' disabled'), user.email);
     });
     res.json({active: req.body.active});
   });
