@@ -101,6 +101,13 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal((await readSheet(leadExport.body))[1][1], 'ABC Textiles');
     const detail = await call('/leads/' + leadId + '/detail', undefined, admin.cookie);
     assert.ok(detail.body.events.length >= 4);
+    const removeLead = (cookie, revision) => call('/leads/' + leadId, {revision}, cookie, 'DELETE');
+    const latestRevision = detail.body.lead.revision;
+    assert.equal((await removeLead(employee.cookie, latestRevision)).status, 403);
+    assert.equal((await removeLead(admin.cookie, latestRevision - 1)).status, 409);
+    assert.equal((await removeLead(admin.cookie, latestRevision)).status, 200);
+    assert.equal((await call('/leads/' + leadId + '/detail', undefined, admin.cookie)).status, 404);
+    assert.equal((await call(quote, undefined, employee.cookie)).status, 200);
     assert.equal((await call(quote, {data: {client: 'Stale'}, revision: 0}, employee.cookie, 'PATCH')).status, 409);
     assert.equal((await call(quote + '/submit', {revision: chat.body.revision}, employee.cookie)).status, 200);
     assert.equal((await call('/admin/quotes/' + id + '/review', {status: 'Approved'}, employee.cookie)).status, 403);
