@@ -253,25 +253,29 @@ export function leadRegister(store) {
   }
   async function exportXlsx(user) {
     const leads = list(user);
-    const labels = new Set(leads.flatMap(lead => Object.keys(lead.data.fields)));
-    const priority = ['Lead Stage', 'Project', 'Country', 'City', 'Timeline', 'Budget', 'Next Action'];
-    const fields = [...priority.filter(label => labels.has(label)),
-      ...[...labels].filter(label => !priority.includes(label)).sort()];
-    const rows = leads.map(lead => {
-      const contact = lead.data.contacts.find(person => person.id === lead.data.activeContact) || lead.data.contacts[0];
-      return [lead.client, ...fields.map(label => lead.data.fields[label]), lead.owner_name,
-        lead.updated, contact?.name, contact?.email, contact?.phone, lead.id];
-    });
-    const sheets = [
-      registerSheet('Leads', ['Client', ...fields, 'Owner', 'Updated', 'Main Contact', 'Work Email', 'Mobile', 'Lead ID'], rows),
-      registerSheet('Contacts', ['Client', 'Name', 'Role', 'Email', 'Phone', 'Lead ID', 'Contact ID'],
-        leads.flatMap(lead => lead.data.contacts.map(person =>
-          [lead.client, person.name, person.role, person.email, person.phone, lead.id, person.id]))),
-      registerSheet('History', ['Client', 'Created', 'Actor', 'Source', 'Message', 'Event', 'Lead ID'],
-        leads.flatMap(lead => events(lead.id, user).map(event =>
-          [lead.client, event.created, event.name, event.source, event.message, event.seq, lead.id]))),
-    ];
-    return writeExcelFile(sheets).toBuffer();
+    return registerWorkbook(leads, id => events(id, user));
   }
   return {find, list, create, update, events, grant, members, syncQuote, exportXlsx, contentType};
+}
+
+export async function registerWorkbook(leads, historyFor) {
+  const labels = new Set(leads.flatMap(lead => Object.keys(lead.data.fields)));
+  const priority = ['Lead Stage', 'Project', 'Country', 'City', 'Timeline', 'Budget', 'Next Action'];
+  const fields = [...priority.filter(label => labels.has(label)),
+    ...[...labels].filter(label => !priority.includes(label)).sort()];
+  const rows = leads.map(lead => {
+    const contact = lead.data.contacts.find(person => person.id === lead.data.activeContact) || lead.data.contacts[0];
+    return [lead.client, ...fields.map(label => lead.data.fields[label]), lead.owner_name,
+      lead.updated, contact?.name, contact?.email, contact?.phone, lead.id];
+  });
+  const sheets = [
+    registerSheet('Leads', ['Client', ...fields, 'Owner', 'Updated', 'Main Contact', 'Work Email', 'Mobile', 'Lead ID'], rows),
+    registerSheet('Contacts', ['Client', 'Name', 'Role', 'Email', 'Phone', 'Lead ID', 'Contact ID'],
+      leads.flatMap(lead => lead.data.contacts.map(person =>
+        [lead.client, person.name, person.role, person.email, person.phone, lead.id, person.id]))),
+    registerSheet('History', ['Client', 'Created', 'Actor', 'Source', 'Message', 'Event', 'Lead ID'],
+      leads.flatMap(lead => historyFor(lead.id).map(event =>
+        [lead.client, event.created, event.name, event.source, event.message, event.seq, lead.id]))),
+  ];
+  return writeExcelFile(sheets).toBuffer();
 }
