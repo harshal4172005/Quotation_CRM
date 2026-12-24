@@ -156,19 +156,18 @@ function thread(quote) {
       '</div></div>';
   }).join('');
   const keys = !quote || editable(quote);
-  const suggestions = !quote ? '<div class="controls suggestions"><button data-suggestion="What is the opening price for a corporate website in India?">Website pricing →</button>' +
-    '<button data-suggestion="What is the opening price for AI-02 in India?">AI scope →</button></div>' : quote && editable(quote) && !quote.data.payment ?
-    '<div class="controls suggestions"><button data-suggestion="Payment terms: 50% advance, 50% before dispatch">50% advance</button><button data-suggestion="Payment terms: Net 30 days">Net 30 days</button></div>' : '';
+  const suggestions = !quote ? '<div class="controls suggestions"><button data-suggestion="A client needs an online store">Online store →</button>' +
+    '<button data-suggestion="A client needs a company website">Company website →</button>' +
+    '<button data-suggestion="A client needs a business app">Business app →</button></div>' : '';
   return '<section class="panel chat"><header class="panel-head"><div><span class="eyebrow">02 / Conversation</span><h2>Quotation assistant</h2><span class="small muted">' +
     (quote ? escape(quote.number) + ' · Auto-save on' : 'New conversation') +
     '</span></div><div class="controls"><button class="mobile-new" data-action="new">＋ New quotation</button>' +
     '<button class="quiet" data-action="toggle-preview">Preview ↗</button></div></header>' +
     '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What are we building?</h3>' +
-    '<p>Give me the brief. I’ll find the published rates and flag the details we still need.</p></div></div>' + chat +
-    (quote && editable(quote) && quote.missing.length ? '<ul class="checklist" aria-label="Missing details">' + quote.missing.map(item => '<li>○ ' + escape(item) + '</li>').join('') + '</ul>' : '') +
+    '<p>Tell me what the client wants in your own words. I’ll ask the next question, prepare a starting quote and record the client’s lead.</p></div></div>' + chat +
+    (quote?.data.knowledge?.sales ? '<div class="small muted">Lead · ' + escape(quote.data.knowledge.sales.stage) + '</div>' : '') +
     '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Describe the quotation or ask for a change…" required></textarea>' +
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
-    '<button type="button" data-action="rate-picker">Published rates</button>' +
     (window.SpeechRecognition || window.webkitSpeechRecognition ? '<button type="button" data-action="mic" aria-label="Dictate a message">◉ Dictate</button>' : '') +
     '<button class="primary push send-button" ' + (state.busy || creatingQuote ? 'disabled' : '') + '>' + (state.busy ? 'Calculating…' : 'Send ↗') + '</button></div></form>' :
     '<p class="empty panel-body">The quotation is ' + escape(quote.status.toLowerCase()) + '.</p>') + '</section>';
@@ -273,7 +272,7 @@ function leadPage() {
   const admin = state.user.role === 'admin';
   const list = state.leads.map(item => '<button class="lead-select ' + (lead?.id === item.id ? 'selected' : '') +
     '" data-lead="' + item.id + '"><strong>' + escape(item.client) + '</strong><span class="small muted">' +
-    escape(item.owner_name || '') + '</span></button>').join('');
+    escape([item.data?.fields?.['Lead Stage'], item.owner_name].filter(Boolean).join(' · ')) + '</span></button>').join('');
   const sidebar = panel('Clients', '<form id="lead-create" class="stack"><label>Client or company name' +
     '<input name="client" maxlength="160" required></label><button class="primary">Open or create lead</button></form>' +
     '<div class="rows lead-list">' + (list || '<p class="empty">No leads yet.</p>') + '</div>');

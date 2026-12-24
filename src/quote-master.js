@@ -22,7 +22,7 @@ const rules = [
 ];
 const privateQuery = /\b(?:internal floor|floor price|negotiation target|negotiated target|minimum price|manual review below|max(?:imum)? auto discount|margin|private pricing)\b/i;
 const direct = /^\s*(?:add|append)\s+\d+(?:\.\d+)?\s+[A-Z0-9]+(?:-[A-Z0-9]+)+\b/i;
-const projectIntent = /\b(?:want|need|build|create|develop|make|project|require|quote|quotation|estimate)\b/i;
+const projectIntent = /\b(?:wants?|needs?|build|create|develop|make|project|requires?|quote|quotation|estimate)\b/i;
 const manual = /\b(?:enterprise|rush|urgent|high[- ]scale|discount|negotiat\w*)\b/i;
 const format = (currency, value) => new Intl.NumberFormat('en-IN', {style: 'currency', currency, maximumFractionDigits: 2}).format(value);
 
@@ -44,8 +44,7 @@ function localCodes(message) {
 }
 
 function clientFrom(message) {
-  return message.match(/\bclient(?:\s+name)?\s*(?::|=|\bis\b|\bname\b)?\s+([\w][\w &'-]{0,90}?)(?=\s*[,.;\n]|\s+(?:payment|delivery|they|validity|gst|and)\b|$)/i)?.[1]?.trim() ||
-    message.match(/\bclient(?:\s+name)?\s*:\s*([^,.;\n]+)/i)?.[1]?.trim();
+  return message.match(/\bclient(?:\s+name)?(?:\s*[:=]\s*|\s+(?:is|name)\s+)([\w][\w &'-]{0,90}?)(?=\s*[,.;\n]|\s+(?:payment|delivery|they|validity|gst|and)\b|$)/i)?.[1]?.trim();
 }
 
 function deliveryFrom(message) {
