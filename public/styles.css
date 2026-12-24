@@ -226,3 +226,7 @@ dialog::backdrop{background:#1118}
 }
 .mobile-new{display:none}
 @media(max-width:900px){.studio-workspace .mobile-new{display:inline-flex}}
+
+.main-menu { position: relative; }
+.main-menu summary { cursor: pointer; list-style: none; padding: 10px 14px; font-weight: 600; }
+.main-menu[open] .nav { position: absolute; right: 0; top: 100%; z-index: 100; display: grid; width: 210px; padding: 12px; background: #fffaf5; border: 1px solid #ded5cb; border-radius: 14px; box-shadow: 0 12px 32px #20150918; }
