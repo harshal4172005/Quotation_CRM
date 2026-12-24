@@ -95,7 +95,6 @@ function render() {
   const titles = {quotes: 'Quotation studio', leads: 'Lead register.', permissions: 'Access desk.', activity: 'Activity log.', admin: 'Admin desk.', workbook: 'Pricing library.'};
   const subtitles = {quotes: 'Talk through the scope. Build the quote as you go.', leads: 'One client, every conversation. Keep the details together.', permissions: 'Review requests and active permissions.', activity: 'A record of workspace activity.', admin: 'Review quotes and manage accounts.', workbook: 'Maintain the rates and knowledge behind your quotes.'};
   app.innerHTML = '<div class="shell" data-view="' + state.view + '" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
-    (state.view === 'admin' ? '<nav class="desk-nav">' + navItem('quotes','','Quotations') + navItem('leads','','Leads') + navItem('admin','','Admin') + '</nav>' : '') +
     '<button class="mobile-menu" data-action="menu" aria-expanded="' + state.menu + '">Menu ' + (state.menu ? '×' : '☰') + '</button><div class="nav-group">' +
     '<details class="main-menu"><summary aria-label="Menu">&#9776; Menu</summary><nav class="nav" aria-label="Main">' + navItem('quotes', '▤', 'Quotations') + (admin ? navItem('leads', '◎', 'Leads') : '') + navItem('permissions', '◈', 'Permissions', admin ? pending : 0) +
     navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav></details>' +
@@ -254,7 +253,7 @@ function administration() {
     const role = user.role === 'admin' ? 'Administrator' : 'Employee';
     const accountStatus = !user.active ? ' · Disabled' : !user.activated ? ' · Invitation pending' : '';
     const actions =
-      (user.role === 'employee' ? '<button data-user="' + user.id + '" data-active="' + !user.active + '">' + (user.active ? 'Disable' : 'Enable') + '</button>' : '') +
+      (user.id !== state.user.id ? '<button data-user="' + user.id + '" data-active="' + !user.active + '">' + (user.active ? 'Disable' : 'Enable') + '</button>' : '') +
       (user.id !== state.user.id ? '<button data-remove-user="' + user.id + '">Remove</button>' : '');
     const initials = user.name.trim().split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase();
     const masked = user.email.replace(/^([^@]{1,6})[^@]*@/, '$1•••@');
@@ -730,6 +729,9 @@ async function click(button) {
     return;
   }
   if (user) {
+    const account = state.users.find(row => row.id === user);
+    if (account?.role === 'admin' && active === 'false' &&
+        !confirm('Disable ' + account.name + ' and sign them out on all devices?')) return;
     await api('/admin/users/' + user + '/status', {method: 'POST', data: {active: active === 'true'}});
     await refresh();
     return render();

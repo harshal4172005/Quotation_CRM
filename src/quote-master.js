@@ -69,7 +69,8 @@ export async function quoteMaster(message, knowledge, current, env = process.env
   if (previous && codeLookup) return null;
 
   const sales = current.knowledge?.sales;
-  const context = {...previous, brief: sales?.brief, answers: sales?.answers, lastQuestion: sales?.question,
+  const context = {...previous, known: {client:current.client, country:current.knowledge?.country,
+      delivery:current.delivery, termsConfirmed:Boolean(current.payment && current.validity)}, brief: sales?.brief, answers: sales?.answers, lastQuestion: sales?.question,
     conversation: history.slice(-16).map(({role,text}) => ({role, text: String(text).slice(0,800)}))};
   const interpretation = await interpretQuote(message, context, knowledge.services, env);
   const model = interpretation?.value || {};

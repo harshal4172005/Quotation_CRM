@@ -100,7 +100,7 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal((await call('/leads/export', undefined, employee.cookie)).status, 403);
     const leadExport = await call('/leads/export', undefined, admin.cookie);
     assert.equal(leadExport.status, 200, JSON.stringify(leadExport.body?.error));
-    assert.equal((await readSheet(leadExport.body))[1][1], 'ABC Textiles');
+    assert.equal((await readSheet(leadExport.body))[1][0], 'ABC Textiles');
     const detail = await call('/leads/' + leadId + '/detail', undefined, admin.cookie);
     assert.ok(detail.body.events.length >= 4);
     const sheet = '/leads/' + leadId;
@@ -194,6 +194,8 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal(adminInvite.status, 201);
     assert.match(mail.at(-1).text, /http:\/\/127\.0\.0\.1\/admin/);
     assert.equal(await requestCode('second@example.test', 'employee'), null);
+    const statusPath = '/admin/users/' + admin.body.id + '/status';
+    assert.equal((await call(statusPath, {active:false}, admin.cookie)).status, 409);
     const secondAdmin = await verifyCode('second@example.test', 'admin', await requestCode('second@example.test', 'admin'));
     assert.equal(secondAdmin.status, 200);
     assert.equal(secondAdmin.body.role, 'admin');
@@ -202,6 +204,10 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal((await call('/me', undefined, employee.cookie)).status, 401);
     assert.equal((await call('/admin/users/' + employee.body.id + '/status', {active: true}, admin.cookie)).status, 404);
     assert.equal((await call(quote, undefined, secondAdmin.cookie)).status, 200);
+    assert.equal((await call(statusPath, {active:false}, secondAdmin.cookie)).status, 200);
+    assert.equal((await call('/me', undefined, admin.cookie)).status, 401);
+    assert.equal((await call(statusPath, {active:true}, secondAdmin.cookie)).status, 200);
+    assert.equal((await call('/me', undefined, admin.cookie)).status, 401);
     assert.equal((await call('/admin/users/' + admin.body.id, undefined, secondAdmin.cookie, 'DELETE')).status, 204);
     assert.equal((await call('/me', undefined, admin.cookie)).status, 401);
     assert.deepEqual((await call('/admin/users', undefined, secondAdmin.cookie)).body.map(user => user.id), [secondAdmin.body.id]);
