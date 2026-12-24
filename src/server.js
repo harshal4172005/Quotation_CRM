@@ -13,6 +13,7 @@ import {workbookRequest} from './rate-chat.js';
 import {knowledgeStore, knowledgeSummary} from './knowledge-base.js';
 import {retrieveQuotation} from './knowledge-chat.js';
 import {leadRegister, leadDetails, localDetails, nextLeadQuestion} from './leads.js';
+import {workbookAnswer} from './workbook-answer.js';
 import {guidedQuote} from './sales-guide.js';
 import {createMailer} from './mail.js';
 import {scheduleSnapshots} from './backup.js';
@@ -360,6 +361,14 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     const current = JSON.parse(row.data);
     const leadSignal = /\b(?:contact|email|phone|budget|timeline|requirements|lead|client|company)\b|@/i.test(message);
     const base = knowledge.current();
+    const answer = workbookAnswer(message, base, current);
+    if (answer) {
+      const reply = {role: 'assistant', source: 'knowledge', text: answer.text,
+        references: answer.sources, knowledgeVersion: base.version};
+      saveQuote(row, answer.context ? {...current, knowledge: answer.context} : current,
+        [...JSON.parse(row.messages), {role: 'user', text: message}, reply], revision);
+      return res.json(viewQuote(quoteFor(req)));
+    }
     validate(activeChats < 3, 'The assistant is busy. Try again in a moment.', 429);
     activeChats++;
     let master;

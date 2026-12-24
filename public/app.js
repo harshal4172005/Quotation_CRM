@@ -92,7 +92,7 @@ function render() {
   const {user} = state;
   const admin = user.role === 'admin';
   const pending = state.access.filter(row => row.status === 'Pending').length;
-  const titles = {quotes: 'Quotation studio.', leads: 'Lead register.', permissions: 'Access desk.', activity: 'Activity log.', admin: 'Admin desk.', workbook: 'Pricing library.'};
+  const titles = {quotes: 'Quotation studio', leads: 'Lead register.', permissions: 'Access desk.', activity: 'Activity log.', admin: 'Admin desk.', workbook: 'Pricing library.'};
   const subtitles = {quotes: 'Talk through the scope. Build the quote as you go.', leads: 'One client, every conversation. Keep the details together.', permissions: 'Review requests and active permissions.', activity: 'A record of workspace activity.', admin: 'Review quotes and manage accounts.', workbook: 'Maintain the rates and knowledge behind your quotes.'};
   app.innerHTML = '<div class="shell" data-view="' + state.view + '" data-menu="' + (state.menu ? 'open' : 'closed') + '"><header class="studio-nav"><a class="brand-link" href="/quotation">' + brand() + '</a>' +
     '<button class="mobile-menu" data-action="menu" aria-expanded="' + state.menu + '">Menu ' + (state.menu ? '×' : '☰') + '</button><div class="nav-group">' +
@@ -100,7 +100,7 @@ function render() {
     navItem('activity', '↝', 'Activity') + (admin ? navItem('admin', '⚙', 'Admin', state.reviews.length) : '') + '</nav></details>' +
     '<div class="profile"><span>' + escape(user.name) + '</span><button data-action="logout">Sign out ↗</button></div></div></header>' +
     '<main class="main"><header class="topbar"><div class="heading"><span class="eyebrow">P3Q · ' +
-    (state.view === 'quotes' ? 'Instant estimate, zero fluff' : 'Operations / ' + state.view) + '</span><h1>' + titles[state.view] + '</h1><p>' + subtitles[state.view] +
+    (state.view === 'quotes' ? 'Sales' : 'Operations / ' + state.view) + '</span><h1>' + titles[state.view] + '</h1><p>' + subtitles[state.view] +
     '</p></div>' + '</header>' +
     (state.view === 'quotes' ? workspace() : state.view === 'leads' ? leadPage() : state.view === 'permissions' ? permissions() : state.view === 'activity' ? activity() : state.view === 'workbook' ? rateWorkbookPage() : administration()) +
     '</main>' + footer() + '</div><dialog id="dialog"></dialog>';
@@ -163,10 +163,10 @@ function thread(quote) {
     (quote ? escape(quote.number) + ' · Auto-save on' : 'New conversation') +
     '</span></div><div class="controls"><button class="mobile-new" data-action="new">＋ New quotation</button>' +
     '<button class="quiet" data-action="toggle-preview">Preview ↗</button></div></header>' +
-    '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What are we building?</h3>' +
-    '<p>Tell me what the client wants in your own words. I’ll ask the next question, prepare a starting quote and record the client’s lead.</p></div></div>' + chat +
+    '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What does the client need?</h3>' +
+    '<p>Share the brief or paste a client message. I’ll build the draft and save the lead.</p></div></div>' + chat +
     (quote?.data.knowledge?.sales ? '<div class="small muted">Lead · ' + escape(quote.data.knowledge.sales.stage) + '</div>' : '') +
-    '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Describe the quotation or ask for a change…" required></textarea>' +
+    '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Ask about scope, pricing or a change…" required></textarea>' +
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
     (window.SpeechRecognition || window.webkitSpeechRecognition ? '<button type="button" data-action="mic" aria-label="Dictate a message">◉ Dictate</button>' : '') +
     '<button class="primary push send-button" ' + (state.busy || creatingQuote ? 'disabled' : '') + '>' + (state.busy ? 'Calculating…' : 'Send ↗') + '</button></div></form>' :
@@ -203,7 +203,7 @@ function preview(quote) {
       '<button data-request="pdf" ' + (pdf ? 'disabled' : '') + '>' + (pdf ? 'PDF request pending' : 'Request PDF download') + '</button>') : '',
     '<button class="quiet" data-action="duplicate">Copy to new draft</button>',
   ].join('');
-  return '<section class="panel preview">' + heading + '<div class="panel-body"><article class="paper" data-watermark="' +
+  return '<section class="panel preview">' + heading + '<div class="panel-body"><div class="controls proposal-tabs"><button data-section="paper" aria-pressed="true">Preview</button><button data-section="terms" aria-pressed="false">Details</button></div><article class="paper" data-watermark="' +
     escape(state.user.email) + ' · ' + escape(quote.number) + '"><div class="paper-top">' + paperBrand() + '<div class="paper-ref"><strong>QUOTATION</strong><br>' +
     escape(quote.number) + '</div></div>' + (data.title ? '<h3>' + escape(data.title) + '</h3>' : '') + '<strong>' + escape(data.client || 'Client pending') + '</strong><p class="paper-address">' + escape(data.address) +
     '</p><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>' +
@@ -1071,3 +1071,13 @@ window.addEventListener('popstate', () => {
   else auth();
 });
 start();
+
+document.addEventListener('click', event => {
+  const tab = event.target.closest('[data-section]');
+  if (!tab) return;
+  const panel = tab.closest('.preview');
+  panel.dataset.section = tab.dataset.section;
+  for (const button of panel.querySelectorAll('button[data-section]')) {
+    button.setAttribute('aria-pressed', String(button === tab));
+  }
+});
