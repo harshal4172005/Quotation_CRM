@@ -127,6 +127,32 @@ export function nextLeadQuestion(lead) {
     'What else should I record for this client or another contact?';
 }
 
+function registerSheet(sheet, headers, rows) {
+  const columns = headers.map((label, index) => {
+    const longest = rows.reduce((size, row) => Math.max(size, String(row[index] ?? '').length), 0);
+    const limit = /Message|Brief|Requirements|Notes|Scope/.test(label) ? 68 : 46;
+    const minimum = /Client|Owner|Contact|Created|Updated/.test(label) ? 26 : 19;
+    return {width: Math.min(limit, Math.max(minimum, label.length + 7, longest + 5))};
+  });
+  const header = headers.map(value => ({value, fontWeight:'bold', color:'#FFFFFF',
+    backgroundColor:'#182133', alignVertical:'center', height:32, wrap:true}));
+  const data = rows.map((row, index) => {
+    const values = row.map(value => String(value ?? ''));
+    const lines = values.reduce((max, value, column) => {
+      const capacity = Math.max(8, Math.floor(columns[column].width * .78));
+      return Math.max(max, value.split(/\r?\n/).reduce((n, part) => n + Math.max(1, Math.ceil(part.length / capacity)), 0));
+    }, 1);
+    const height = Math.min(408, 14 + lines * 17);
+    return values.map((value, column) => ({
+      value, wrap:true, alignVertical:'center', color:'#192539',
+      backgroundColor:index % 2 ? '#F1F5FA' : '#FFFFFF',
+      ...(column === 0 ? {fontWeight:'bold', height} : {}),
+    }));
+  });
+  return {sheet, data:[header, ...data], columns, stickyRowsCount:1, stickyColumnsCount:1,
+    autoFilter:{from:{row:1,column:1},to:{row:rows.length+1,column:headers.length}}, orientation:'landscape'};
+}
+
 export function leadRegister(store) {
   const {get, all, run, transaction, activity} = store;
   const unpack = row => row && {...row, data: JSON.parse(row.data)};
@@ -227,16 +253,23 @@ export function leadRegister(store) {
   }
   async function exportXlsx(user) {
     const leads = list(user);
-    const labels = [...new Set(leads.flatMap(lead => Object.keys(lead.data.fields)))].sort();
-    const header = values => values.map(value => ({value, fontWeight: 'bold'}));
-    const cell = value => ({value: String(value ?? '')});
+    const labels = new Set(leads.flatMap(lead => Object.keys(lead.data.fields)));
+    const priority = ['Lead Stage', 'Project', 'Country', 'City', 'Timeline', 'Budget', 'Next Action'];
+    const fields = [...priority.filter(label => labels.has(label)),
+      ...[...labels].filter(label => !priority.includes(label)).sort()];
+    const rows = leads.map(lead => {
+      const contact = lead.data.contacts.find(person => person.id === lead.data.activeContact) || lead.data.contacts[0];
+      return [lead.client, ...fields.map(label => lead.data.fields[label]), lead.owner_name,
+        lead.updated, contact?.name, contact?.email, contact?.phone, lead.id];
+    });
     const sheets = [
-      {sheet: 'Leads', data: [header(['Lead ID', 'Client', 'Owner', 'Updated', ...labels]), ...leads.map(lead =>
-        [lead.id, lead.client, lead.owner_name, lead.updated, ...labels.map(label => lead.data.fields[label])].map(cell))]},
-      {sheet: 'Contacts', data: [header(['Lead ID', 'Client', 'Contact ID', 'Name', 'Email', 'Role', 'Phone']),
-        ...leads.flatMap(lead => lead.data.contacts.map(contact => [lead.id, lead.client, contact.id, contact.name, contact.email, contact.role, contact.phone].map(cell)))]},
-      {sheet: 'History', data: [header(['Lead ID', 'Client', 'Event', 'Actor', 'Source', 'Message', 'Created']),
-        ...leads.flatMap(lead => events(lead.id, user).map(event => [lead.id, lead.client, event.seq, event.name, event.source, event.message, event.created].map(cell)))]},
+      registerSheet('Leads', ['Client', ...fields, 'Owner', 'Updated', 'Main Contact', 'Work Email', 'Mobile', 'Lead ID'], rows),
+      registerSheet('Contacts', ['Client', 'Name', 'Role', 'Email', 'Phone', 'Lead ID', 'Contact ID'],
+        leads.flatMap(lead => lead.data.contacts.map(person =>
+          [lead.client, person.name, person.role, person.email, person.phone, lead.id, person.id]))),
+      registerSheet('History', ['Client', 'Created', 'Actor', 'Source', 'Message', 'Event', 'Lead ID'],
+        leads.flatMap(lead => events(lead.id, user).map(event =>
+          [lead.client, event.created, event.name, event.source, event.message, event.seq, lead.id]))),
     ];
     return writeExcelFile(sheets).toBuffer();
   }
