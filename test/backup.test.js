@@ -27,8 +27,8 @@ test('online backup includes a separate Excel lead register from the same snapsh
     db.close();
     const excel = (await readdir(backups)).find(file => file.endsWith('.xlsx'));
     assert.ok(excel);
-    assert.deepEqual((await readSheet(join(backups, excel), 'Leads'))[1].slice(1, 3), ['Example Ltd', 'Admin']);
-    assert.equal((await readSheet(join(backups, excel), 'Contacts'))[1][3], 'Priya');
+    assert.deepEqual((await readSheet(join(backups, excel), 'Leads'))[1].slice(0, 3), ['Example Ltd', 'Surat', 'Admin']);
+    assert.equal((await readSheet(join(backups, excel), 'Contacts'))[1][1], 'Priya');
   } finally {
     store.db.close();
     await rm(root, {recursive: true, force: true});
