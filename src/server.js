@@ -226,6 +226,19 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     });
   }
 
+  app.delete('/api/leads/:id', (req, res) => {
+    validate(req.user.role === 'admin', 'Only an admin can delete a lead.', 403);
+    transaction(() => {
+      const lead = leads.find(req.params.id, req.user);
+      validate(req.body.revision === lead.revision, 'This lead changed. Reload it before deleting.', 409);
+      run('DELETE FROM lead_members WHERE lead_id = ?', lead.id);
+      run('DELETE FROM lead_events WHERE lead_id = ?', lead.id);
+      run('DELETE FROM leads WHERE id = ?', lead.id);
+      activity(req.user, null, 'Lead permanently deleted', lead.id);
+    });
+    res.json({deleted: true});
+  });
+
   app.get('/api/leads', (req, res) => res.json(leads.list(req.user)));
   app.post('/api/leads', (req, res) => {
     const client = requiredText(req.body.client, 160, 'Enter the client or company name.');
