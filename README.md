@@ -17,6 +17,8 @@ The assistant uses configured providers in order and falls back to local extract
 
 The quotation assistant uses NVIDIA Nemotron first when configured. It matches project scope to published regional prices, proposes starting estimates and asks for missing scope details. For Shopify, it separates storefront and payment integration and flags bespoke theme work for review. Suggested commercial terms require explicit acceptance. Provider calls have time limits and the catalog rules remain available if the model is slow.
 
+The sales conversation asks one question at a time in everyday language. Once a client is identified, its quotation conversation updates the matching lead with scope, timeline, budget, contact and qualification stage. Unknown tax and bespoke work require review. The employee composer does not require browsing a rate list.
+
 The quotation page includes conversation history, a focused chat composer and a live proposal preview. On smaller screens, use the tabs to switch between them.
 
 ## Permanent rate workbook

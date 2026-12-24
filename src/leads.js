@@ -197,7 +197,24 @@ export function leadRegister(store) {
     }
     if (extracted?.client && normalize(extracted.client) !== normalize(data.client)) return;
     if (extracted) Object.assign(fields, extracted.fields);
-    const contacts = extracted?.contacts || (/\b(?:contact|email|phone)\s*:/i.test(message) ? details.contacts : []);
+    const contacts = [...(extracted?.contacts || (/\b(?:contact|email|phone)\s*:/i.test(message) ? details.contacts : []))];
+    const sales = data.knowledge?.sales;
+    const oldSales = before.knowledge?.sales;
+    if (sales) {
+      if (sales.stage !== oldSales?.stage) fields['Lead Stage'] = sales.stage;
+      if (sales.brief !== oldSales?.brief) fields.Project = sales.brief;
+      const labels = {country: 'Country', theme: 'Shopify Theme', catalog: 'Product Count', shipping: 'Shipping',
+        pages: 'Pages', users: 'Users', timeline: 'Timeline', budget: 'Budget'};
+      for (const [key, label] of Object.entries(labels)) {
+        if (sales.answers[key] && sales.answers[key] !== oldSales?.answers?.[key]) fields[label] = sales.answers[key];
+      }
+      if (sales.answers.contactEmail && sales.answers.contactEmail !== oldSales?.answers?.contactEmail &&
+          !contacts.some(contact => contact.email === sales.answers.contactEmail)) {
+        contacts.push({email: sales.answers.contactEmail, name: sales.answers.contactName || ''});
+      } else if (sales.answers.contactName && !sales.answers.contactEmail && sales.answers.contactName !== oldSales?.answers?.contactName) {
+        contacts.push({name: sales.answers.contactName});
+      }
+    }
     if (data.client === before.client && !Object.keys(fields).length && !contacts.length) return;
     let lead;
     try { lead = create(data.client, user); }

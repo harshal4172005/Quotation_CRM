@@ -13,7 +13,7 @@ import {workbookRequest} from './rate-chat.js';
 import {knowledgeStore, knowledgeSummary} from './knowledge-base.js';
 import {retrieveQuotation} from './knowledge-chat.js';
 import {leadRegister, leadDetails, localDetails, nextLeadQuestion} from './leads.js';
-import {quoteMaster} from './quote-master.js';
+import {guidedQuote} from './sales-guide.js';
 import {createMailer} from './mail.js';
 import {scheduleSnapshots} from './backup.js';
 
@@ -361,7 +361,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     activeChats++;
     let master;
     try {
-      master = await quoteMaster(message, base, current, env);
+      master = await guidedQuote(message, base, current, env);
     } finally {
       activeChats--;
     }
