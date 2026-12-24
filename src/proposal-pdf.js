@@ -7,7 +7,7 @@ const formatter = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2});
 const dateFormat = new Intl.DateTimeFormat('en-GB', {dateStyle: 'medium', timeZone: 'UTC'});
 
 export function makePdf({number, data, created, updated}, env = process.env) {
-  const doc = new PDFDocument({size: 'A4', margin: 42, autoFirstPage: false, info: {Title: number + ' | P3Q Quotation'}});
+  const doc = new PDFDocument({size: 'A4', margin: 0, autoFirstPage: false, info: {Title: number + ' | P3Q Quotation'}});
   const regular = env.PDF_FONT || 'Helvetica';
   const bold = env.PDF_BOLD_FONT || 'Helvetica-Bold';
   const currency = data.currency || 'INR';
@@ -107,18 +107,23 @@ export function makePdf({number, data, created, updated}, env = process.env) {
     totalLine('Monthly total', total.monthly.total, true);
   }
 
-  startPage();
-  label('Project framework', left, y, width);
-  y = draw('Scope, assumptions & commercial terms', left, y + 20, width, {size: 23, strong: true}) + 36;
+  const termsTop = Math.max(y + 26, data.delivery ? y + measure(data.delivery,225,10,true) + 27 : 0);
+  y = termsTop;
+  const drawTerms = () => {
+    rule(y);
+    y = draw('Project terms', left, y + 16, width, {size: 18, strong: true}) + 18;
+  };
   const sections = [
     ['Deliverables', data.deliverables],
     ['Assumptions', data.assumptions],
     ['Exclusions', data.exclusions],
     ['Payment terms', data.payment],
     ['Validity', data.validity],
-    ['Delivery', data.delivery],
     ['Notes', data.notes],
   ];
+  const space = sections.reduce((sum, [,content]) => content ? sum + Math.max(58, measure(content, width-147,10) + 29) + 13 : sum, 0);
+  if (space && y + space + 140 > bottom) startPage();
+  if (space) drawTerms();
   for (const [heading, content] of sections) {
     if (!content) continue;
     const bodyX = left + 132;
