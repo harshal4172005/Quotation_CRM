@@ -244,6 +244,22 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     const client = requiredText(req.body.client, 160, 'Enter the client or company name.');
     res.status(201).json(leads.create(client, req.user));
   });
+  app.patch('/api/leads/:id', (req, res) => {
+    const lead = leads.find(req.params.id, req.user);
+    const {revision, fields} = req.body;
+    validate(revision === lead.revision, 'This lead changed. Reload it and try again.', 409);
+    validate(fields && typeof fields === 'object' && !Array.isArray(fields), 'Enter lead fields.');
+    const entries = Object.entries(fields);
+    validate(entries.length > 0 && entries.length <= 100, 'Change at least one field.');
+    const patch = {};
+    for (const [label, value] of entries) {
+      validate(/^[A-Za-z0-9][A-Za-z0-9 ]{0,59}$/.test(label) && !['constructor','prototype','company','client'].includes(label.toLowerCase()), 'Choose a different field name.');
+      patch[label] = requiredText(value, 500, 'Enter a value of up to 500 characters.');
+    }
+    const count = new Set([...Object.keys(lead.data.fields), ...Object.keys(patch)]).size;
+    validate(count <= 100, 'A lead can have up to 100 fields.');
+    res.json(leads.update(lead.id, req.user, {fields: patch}, 'Edited ' + Object.keys(patch).join(', '), 'lead sheet', revision));
+  });
   app.get('/api/leads/:id/detail', (req, res) => {
     const lead = leads.find(req.params.id, req.user);
     res.json({lead, question: nextLeadQuestion(lead), events: leads.events(lead.id, req.user),
