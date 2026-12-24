@@ -36,6 +36,10 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   if (!knowledge || /\b(?:internal floor|margin|private pricing|floor price)\b/i.test(message) ||
       /^\s*(?:add|append)\s+\d+\s+[A-Z0-9]+-/i.test(message)) return null;
   const answers = {...saved?.answers};
+  const pair = message.match(/^(.{1,100}?)\s+is the client name and the company name is\s+([^,;\n]{1,160})$/i);
+  if (pair) answers.contactName = clean(pair[1]);
+  const phone = message.match(/\b(?:contact number|phone|mobile)\s*(?:is|:)?\s*(\+?\d[\d -]{7,17}\d)/i)?.[1];
+  if (phone) answers.contactPhone = phone.trim();
   let prepared = current;
   const asked = saved?.asked;
   if (asked && answer && answer.length <= 500 && !/\b(?:new quotation|different client|another project|start over|how much|what is|what are)\b/i.test(message)) {
@@ -73,6 +77,7 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   const result = await quoteMaster(message, knowledge, prepared, env);
   if (!result) return null;
   const data = result.data;
+  if (pair) data.client = clean(pair[2]);
   if (!prepared.client && !/\bclient(?: name)?(?:\s*[:=]|\s+(?:is|name)\s+)/i.test(message) && /\bclient (?:wants?|needs?|requires?|would like)\b/i.test(message)) data.client = '';
   if (/\brazorpay\b/i.test(message)) answers.paymentProvider = 'Razorpay';
   if (/\bt[ -]?shirts?\b/i.test(message)) answers.products = 'T-shirts';

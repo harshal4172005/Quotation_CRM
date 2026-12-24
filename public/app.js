@@ -301,7 +301,8 @@ function leadPage() {
     '<form id="lead-share" class="stack"><label>Employee email<input name="email" type="email" required></label>' +
     '<label>Access<select name="enabled"><option value="true">Grant</option><option value="false">Revoke</option></select></label>' +
     '<button>Update access</button></form><p class="small muted">' +
-    state.leadMembers.map(member => escape(member.email)).join(' · ') + '</p>') : '';
+    state.leadMembers.map(member => escape(member.email)).join(' · ') + '</p>' +
+    '<button data-action="delete-lead" style="color:#a12015">Permanently delete lead</button>') : '';
   return '<div class="dashboard">' + sidebar + assistant + sheet + sharing +
     panel('Conversation history', '<div class="rows">' + (events || '<p class="empty">No conversations saved yet.</p>') + '</div>') + '</div>';
 }
@@ -795,6 +796,15 @@ async function click(button) {
     link.download = state.quote.number + '.pdf';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+  if (action === 'delete-lead') {
+    const lead = state.lead;
+    if (!lead || !confirm('Permanently delete ' + lead.client + ' and its contacts, history and access grants? Quotes and backups stay saved. This cannot be undone.')) return;
+    await api('/leads/' + lead.id, {method: 'DELETE', data: {revision: lead.revision}});
+    state.lead = null;
+    await loadLeads();
+    render();
     return;
   }
   if (action === 'logout') {

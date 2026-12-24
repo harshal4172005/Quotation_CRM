@@ -210,7 +210,7 @@ export function leadRegister(store) {
       }
       if (sales.answers.contactEmail && sales.answers.contactEmail !== oldSales?.answers?.contactEmail &&
           !contacts.some(contact => contact.email === sales.answers.contactEmail)) {
-        contacts.push({email: sales.answers.contactEmail, name: sales.answers.contactName || ''});
+        contacts.push({email: sales.answers.contactEmail, name: sales.answers.contactName || '', phone: sales.answers.contactPhone || ''});
       } else if (sales.answers.contactName && !sales.answers.contactEmail && sales.answers.contactName !== oldSales?.answers?.contactName) {
         contacts.push({name: sales.answers.contactName});
       }
