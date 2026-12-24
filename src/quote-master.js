@@ -55,7 +55,7 @@ function deliveryFrom(message) {
   return match ? 'Within ' + match[1] + (/\b(?:start|kickoff|kick off)\b/i.test(message) ? ' from project kickoff' : '') : '';
 }
 
-export async function quoteMaster(message, knowledge, current, env = process.env) {
+export async function quoteMaster(message, knowledge, current, env = process.env, history = []) {
   if (!knowledge || privateQuery.test(message) || direct.test(message) || /\bfrom\s+(?:the\s+)?(?:rate\s+)?workbook\b/i.test(message)) return null;
   const text = normalize(message);
   const previous = current.knowledge?.master;
@@ -65,11 +65,13 @@ export async function quoteMaster(message, knowledge, current, env = process.env
   const isBrief = projectIntent.test(text) &&
     (/\b(?:shopify|ecommerce|online store|online shop|mobile app|erp|crm|chatbot|web application|web portal|automation|landing page|website|software|platform|system|app)\b/.test(text) ||
       detected.length > 1 || /\b(?:build|create|develop|make)\b/.test(text));
-  if (!previous && !isBrief) return null;
+  if (!previous && !isBrief && !current.knowledge?.sales && !/^(?:hi|hey|hello|start|help|new quote)[.! ]*$/i.test(message)) return null;
   if (previous && codeLookup) return null;
 
-  const needsInterpretation = !previous || (!detected.length && message.length > 100 && projectIntent.test(text));
-  const interpretation = needsInterpretation ? await interpretQuote(message, previous, knowledge.services, env) : null;
+  const sales = current.knowledge?.sales;
+  const context = {...previous, brief: sales?.brief, answers: sales?.answers, lastQuestion: sales?.question,
+    conversation: history.slice(-16).map(({role,text}) => ({role, text: String(text).slice(0,800)}))};
+  const interpretation = await interpretQuote(message, context, knowledge.services, env);
   const model = interpretation?.value || {};
   // Explicit platform rules take precedence. Model suggestions are used for unrecognized project descriptions.
   const newPrimary = detected.some(code => /^(?:WEB|APP|ERP|AI)-/.test(code));
@@ -77,7 +79,7 @@ export async function quoteMaster(message, knowledge, current, env = process.env
     detected.length ? detected : previous?.codes || model.codes || [];
   if (!codes.length && model.codes) codes = model.codes;
   codes = [...new Set(codes)].filter(code => knowledge.services.some(service => service.code === code)).slice(0, 5);
-  if (!codes.length) return {data: current, text: 'What kind of project is it, and which main features does the client need? I’ll match the scope to the pricing catalog.', sources: [], model: interpretation?.source || 'local'};
+  if (!codes.length) return {data: current, guidance: model, text: 'What kind of project is it, and which main features does the client need? I’ll match the scope to the pricing catalog.', sources: [], model: interpretation?.source || 'local'};
   const mode = /\b(?:from scratch|bespoke|fully custom|custom theme from scratch)\b/i.test(text) ? 'bespoke' :
     /\b(?:existing|premium|prebuilt|ready.made)\s+(?:shopify\s+)?(?:theme|template)\b/i.test(text) ? 'existing' :
       previous?.themeMode || 'unknown';
@@ -146,5 +148,5 @@ export async function quoteMaster(message, knowledge, current, env = process.env
     }
     if (!data.payment || !data.validity) reply += '\nSuggested commercial terms for review · 50% advance, 50% before handover, valid 15 days. Type “use suggested terms” to apply.';
   }
-  return {data, text: reply, sources, model: interpretation?.source || 'local'};
+  return {data, text: reply, sources, guidance: model, model: interpretation?.source || 'local'};
 }
