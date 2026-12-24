@@ -86,13 +86,22 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   if (data.client) answers.client = data.client;
   if (data.knowledge?.country) answers.country = data.knowledge.country;
   factsFromBrief(message, answers);
-  if (data.delivery) answers.timeline ||= data.delivery;
+  if (data.delivery) answers.timeline = data.delivery;
+  if (asked === 'users') {
+    const city = message.match(/\b(?:for|in)\s+([a-z]+)\s*,?\s+india\b/i)?.[1];
+    if (city) answers.city = city[0].toUpperCase() + city.slice(1);
+    answers.requirements = answer;
+    if (!/\d/.test(answer)) delete answers.users;
+  }
   const platform = data.knowledge?.master?.platform;
   const codes = data.knowledge?.master?.codes || [];
+  if (codes.includes('APP-01') && (!data.title || data.title === 'Project proposal')) {
+    data.title = /\bandroid\b/i.test(saved?.brief || message) ? 'Android app' : 'Mobile app';
+  }
   const order = ['client', 'country', ...(platform === 'Shopify' ? ['theme','catalog','shipping'] :
     codes.some(code => code.startsWith('WEB')) ? ['pages'] : codes.some(code => /^(?:ERP|APP)-/.test(code)) ? ['users'] : []),
     'timeline', 'budget', 'contact', 'terms'];
-  const next = order.find(key => !answers[key] && !(key === 'client' && data.client) &&
+  const next = order.find(key => !(key === 'users' && answers.requirements) && !answers[key] && !(key === 'client' && data.client) &&
     !(key === 'country' && data.knowledge?.country));
   const remaining = next === 'terms' && data.payment && data.validity ? '' : next;
 

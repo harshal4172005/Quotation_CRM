@@ -49,6 +49,9 @@ function clientFrom(message) {
 
 function deliveryFrom(message) {
   const match = message.match(/\b(?:in|within|delivery(?:\s+in|\s+within|\s*:)?)\s+(\d+\s+(?:days?|weeks?|months?))\b/i);
+  if (match && /\b(?:approx(?:imately)?|roughly|about|around|flexible|not exactly)\b/i.test(message)) {
+    return 'About ' + match[1] + ' (flexible)';
+  }
   return match ? 'Within ' + match[1] + (/\b(?:start|kickoff|kick off)\b/i.test(message) ? ' from project kickoff' : '') : '';
 }
 
