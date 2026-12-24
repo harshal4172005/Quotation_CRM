@@ -164,8 +164,10 @@ function thread(quote) {
     (quote ? escape(quote.number) + ' · Auto-save on' : 'New conversation') +
     '</span></div><div class="controls"><button class="mobile-new" data-action="new">＋ New quotation</button>' +
     '<button class="quiet" data-action="toggle-preview">Preview ↗</button></div></header>' +
-    '<div class="thread" aria-live="polite"><div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What does the client need?</h3>' +
-    '<p>Share the brief or paste a client message. I’ll build the draft and save the lead.</p></div></div>' + chat +
+    '<div class="thread" aria-live="polite">' +
+    (quote?.original ? '<button class="quiet" data-quote="' + escape(quote.original.id) + '">Open original chat · ' + escape(quote.original.number) + '</button>' : '') +
+    (messages.length || quote?.original ? '' : '<div class="message"><span class="avatar">P3</span><div class="bubble"><h3>What does the client need?</h3>' +
+    '<p>Share the brief or paste a client message. I’ll build the draft and save the lead.</p></div></div>') + chat +
     (quote?.data.knowledge?.sales ? '<div class="small muted">Lead · ' + escape(quote.data.knowledge.sales.stage) + '</div>' : '') +
     '</div>' + suggestions + (keys ? '<form id="compose" class="compose"><textarea class="message-box" name="message" aria-label="Message" maxlength="10000" placeholder="Ask about scope, pricing or a change…" required></textarea>' +
     '<div class="controls"><button type="button" data-action="attach">＋ Attach</button><input type="file" id="attachment" accept=".xlsx,.txt,.csv" hidden>' +
@@ -202,7 +204,6 @@ function preview(quote) {
     quote.status === 'Approved' ? (isAdmin || pdf?.status === 'Approved' ?
       '<button class="primary" data-action="pdf">Download PDF</button>' :
       '<button data-request="pdf" ' + (pdf ? 'disabled' : '') + '>' + (pdf ? 'PDF request pending' : 'Request PDF download') + '</button>') : '',
-    '<button class="quiet" data-action="duplicate">Copy to new draft</button>',
   ].join('');
   return '<section class="panel preview">' + heading + '<div class="panel-body"><div class="controls proposal-tabs"><button data-section="paper" aria-pressed="true">Preview</button><button data-section="terms" aria-pressed="false">Details</button></div><article class="paper" data-watermark="' +
     escape(state.user.email) + ' · ' + escape(quote.number) + '"><div class="paper-top">' + paperBrand() + '<div class="paper-ref"><strong>QUOTATION</strong><br>' +
@@ -540,8 +541,13 @@ async function refresh() {
   Object.assign(state, {quotes, access, activity, reviews, users, regions});
 }
 
+let openSequence = 0;
 async function openQuote(id, pane = 'chat') {
-  state.quote = await api('/quotes/' + id);
+  const turn = ++openSequence;
+  const selected = await api('/quotes/' + id);
+  if (turn !== openSequence) return;
+  state.quote = selected;
+  sessionStorage.setItem('lastQuote:' + state.user.id, id);
   setView('quotes');
   state.pane = pane;
   render();
@@ -556,10 +562,12 @@ function setView(view, {replace = false} = {}) {
   }
 }
 
-async function createQuote(source) {
+async function createQuote() {
   if (creatingQuote) return creatingQuote;
+  openSequence++;
   creatingQuote = (async () => {
-    state.quote = await api('/quotes', {method: 'POST', data: {source}});
+    state.quote = await api('/quotes', {method: 'POST', data: {}});
+    sessionStorage.setItem('lastQuote:' + state.user.id, state.quote.id);
     state.query = '';
     state.pane = 'chat';
     await refresh();
@@ -827,7 +835,6 @@ async function click(button) {
     else state.previewOpen = state.previewOpen === false;
     return render();
   }
-  if (action === 'duplicate') return createQuote(state.quote.id);
   if (action === 'edit') return edit();
   if (action === 'menu') {
     state.menu = !state.menu;
@@ -1133,7 +1140,11 @@ async function loadWorkspace() {
   await refresh();
   if (view === 'workbook') await loadWorkbooks();
   if (view === 'leads') await loadLeads();
-  if (view === 'quotes' && !state.quote && state.quotes.length) state.quote = await api('/quotes/' + state.quotes[0].id);
+  if (view === 'quotes' && !state.quote && state.quotes.length) {
+    const last = sessionStorage.getItem('lastQuote:' + state.user.id);
+    const selected = state.quotes.find(row => row.id === last) || state.quotes[0];
+    state.quote = await api('/quotes/' + selected.id);
+  }
   render();
 }
 

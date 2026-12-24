@@ -73,6 +73,7 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     assert.equal(draft.status, 201);
     const id = draft.body.id;
     const quote = '/quotes/' + id;
+    assert.equal((await call('/quotes', {source:id}, employee.cookie)).status,409);
     assert.equal((await call(quote + '/submit', {revision: draft.body.revision}, employee.cookie)).status, 400);
     const chat = await call(quote + '/chat', {
       revision: 0, message: 'Create a quotation for ABC Textiles. 5 industrial sensors at ₹18,500 each. GST 18%. Delivery in 2 weeks. Validity 30 days. Payment: 50% advance.',
