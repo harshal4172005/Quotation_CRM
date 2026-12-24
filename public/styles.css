@@ -230,3 +230,51 @@ dialog::backdrop{background:#1118}
 .main-menu { position: relative; }
 .main-menu summary { cursor: pointer; list-style: none; padding: 10px 14px; font-weight: 600; }
 .main-menu[open] .nav { position: absolute; right: 0; top: 100%; z-index: 100; display: grid; width: 210px; padding: 12px; background: #fffaf5; border: 1px solid #ded5cb; border-radius: 14px; box-shadow: 0 12px 32px #20150918; }
+
+/* Quotation desk */
+@media screen {
+  .shell[data-view=quotes] { --surface:#fffcf8; --paper:#fffaf6; --raised:#f6efe8; --line:#e6ddd4; background:var(--paper); }
+  .shell[data-view=quotes] .studio-nav { height:68px; padding:0 22px; z-index:20; background:var(--surface); }
+  .shell[data-view=quotes] .topbar, .shell[data-view=quotes] .studio-footer,
+  .studio-workspace .eyebrow, .studio-workspace .index-num, .chat-index label>span { display:none }
+  .shell[data-view=quotes] .main { padding:0; margin:0; width:100%; }
+  .shell[data-view=quotes] .studio-workspace { height:calc(100dvh - 68px); min-height:0; gap:0; animation:none; }
+  .studio-workspace .chat-index,.studio-workspace .chat,.studio-workspace .preview { border:0; border-radius:0; box-shadow:none; }
+  .studio-workspace .chat-index { padding:20px 16px; border-right:1px solid var(--line); background:#f6f0ea; }
+  .studio-workspace .chat-index header { order:2; margin:20px 0 0; }
+  .studio-workspace .chat-index h2 { font-size:.95rem; }
+  .studio-workspace .chat-index .panel-body { order:3; }
+  .chat-index .new-chat,.chat-index input { border-radius:9px; padding:12px; }
+  .chat-column .region-bar { padding:12px 20px; border-bottom:1px solid var(--line); justify-content:space-between; }
+  .chat-column .region-bar>div:first-child:before {content:"Quotation studio";font-weight:700;letter-spacing:-.04em;font-size:1.15rem}
+  .studio-workspace .chat .panel-head { border:0; padding:8px 20px; }
+  .studio-workspace .chat .panel-head h2 {display:none}
+  .studio-workspace .thread { padding:24px clamp(16px,3vw,54px); max-height:none; }
+  .studio-workspace .message { margin-bottom:26px; }
+  .studio-workspace .message.mine .bubble { background:#fbecea; border-radius:18px 18px 4px 18px; }
+  .studio-workspace .message .avatar { background:#141414; color:white; border-radius:50%; }
+  .studio-workspace .compose { margin:12px 20px 22px; padding:14px; box-shadow:0 5px 22px #46230508; }
+  .studio-workspace .compose .primary {background:#111;color:white}
+  .studio-workspace .preview { border-left:1px solid var(--line); padding:0 clamp(14px,1.5vw,28px); }
+  .studio-workspace .preview .panel-head { padding:20px 0 10px; border:0; }
+  .studio-workspace .preview .panel-head h2 { font-size:1.35rem; letter-spacing:-.045em; }
+  .studio-workspace .paper { border:1px solid var(--line); border-radius:9px; background:#fffdfa; }
+  .studio-workspace .totals .total {background:#ffded5; color:#141414; padding:10px;}
+  .proposal-tabs {border-bottom:1px solid var(--line);margin-bottom:16px}
+  .proposal-tabs button {border:0;border-bottom:2px solid transparent;border-radius:0}
+  .proposal-tabs [aria-pressed=true] {border-color:var(--accent)}
+  .preview[data-section=terms] .paper {display:none}
+  .preview[data-section=terms] .terms {font-size:1rem}
+}
+@media screen and (min-width:1151px) {
+  .studio-workspace[data-preview=open] {grid-template-columns:clamp(220px,17vw,290px) minmax(360px,1fr) minmax(390px,35vw)}
+}
+@media screen and (max-width:900px) {
+  .shell[data-view=quotes] .studio-workspace {height:calc(100dvh - 130px)}
+  .shell[data-view=quotes] .switcher {margin:0;padding:8px 12px;display:flex}
+  .shell[data-view=quotes] .studio-nav {height:auto;min-height:64px}
+  .studio-workspace .compose {margin:8px}
+  .chat-column .region-bar {padding:8px 12px}
+  .chat-column .region-bar>div:first-child:before {font-size:.88rem}
+  .main-menu[open] .nav {position:static}
+}
