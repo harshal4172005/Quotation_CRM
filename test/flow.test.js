@@ -75,6 +75,18 @@ test('employee quote, admin approval, scoped PDF grant and revocation', async ()
     const quote = '/quotes/' + id;
     assert.equal((await call('/quotes', {source:id}, employee.cookie)).status,409);
     assert.equal((await call(quote + '/submit', {revision: draft.body.revision}, employee.cookie)).status, 400);
+    const proposalDraft = await call('/quotes', {}, employee.cookie);
+    const proposalUrl = '/quotes/' + proposalDraft.body.id;
+    const revised = await call(proposalUrl + '/chat', {revision:0,
+      message:'First look: Next week\nSupport: Six months\nClient questions: Who checks the text?; What languages do you need?\nPayment milestones: Start: 40%; Delivery: 60%'},employee.cookie);
+    assert.equal(revised.status,200);
+    assert.equal(revised.body.data.support,'Six months');
+    assert.equal(revised.body.schedule.length,2);
+    assert.equal(revised.body.data.clientQuestions.split('\n').length,2);
+    const updated = await call(proposalUrl + '/chat', {revision:revised.body.revision,message:'Support: Nine months'}, employee.cookie);
+    assert.equal(updated.body.data.firstLook,'Next week');
+    assert.equal(updated.body.data.support,'Nine months');
+    assert.equal((await call(proposalUrl + '/pdf?document=questions', undefined, employee.cookie)).status,409);
     const chat = await call(quote + '/chat', {
       revision: 0, message: 'Create a quotation for ABC Textiles. 5 industrial sensors at ₹18,500 each. GST 18%. Delivery in 2 weeks. Validity 30 days. Payment: 50% advance.',
     }, employee.cookie);

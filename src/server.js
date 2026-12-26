@@ -4,9 +4,9 @@ import {createHmac, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
 import {readFileSync, realpathSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {applyPatch, blankQuote, missing, totals} from './quote.js';
+import {applyPatch, blankQuote, fields, missing, paymentPlan, totals} from './quote.js';
 import {openStore, digest, token, passwordHash} from './store.js';
-import {extract} from './assistant.js';
+import {extract, proposalNotes} from './assistant.js';
 import {makePdf, readWorkbook} from './documents.js';
 import {rateWorkbook} from './rate-workbook.js';
 import {workbookRequest} from './rate-chat.js';
@@ -53,7 +53,7 @@ function newPassword(value) {
 
 function viewQuote(row) {
   const data = JSON.parse(row.data);
-  return {...row, data, messages: JSON.parse(row.messages), missing: missing(data), totals: totals(data)};
+  return {...row, data, messages: JSON.parse(row.messages), missing: missing(data), totals: totals(data), schedule: paymentPlan(data)};
 }
 
 export function createApp(env = process.env, mailer = createMailer(env)) {
@@ -369,12 +369,53 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     res.json(viewQuote(quoteFor(req)));
   });
 
+  app.post('/api/quotes/:id/proposal', async (req,res) => {
+    const row = quoteFor(req);
+    canEdit(row,req.user);
+    validate(row.revision === req.body.revision, 'Reload the latest quote before drafting.',409);
+    const data = JSON.parse(row.data);
+    validate(data.items.length, 'Add the priced work first.');
+    validate(activeChats < 3, 'The assistant is busy. Try again shortly.',429);
+    activeChats++;
+    try {
+      const draft = await proposalNotes(data,JSON.parse(row.messages),env);
+      validate(draft, 'The assistant could not draft the proposal. You can still edit the sections by hand.',503);
+      res.json(draft.value);
+    } finally {
+      activeChats--;
+    }
+  });
+
   app.post('/api/quotes/:id/chat', async (req, res) => {
     const row = quoteFor(req);
     canEdit(row, req.user);
     const {revision} = req.body;
     validate(row.revision === revision, 'This quotation changed. Reload it and try again.', 409);
     const message = requiredText(req.body.message, 10_000, 'Enter up to 10,000 characters.');
+    const entries = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const labels = {goal:'objective', 'first look':'firstLook', team:'team', technology:'technology', support:'support',
+      'running costs':'runningCosts', 'client questions':'clientQuestions', 'payment milestones':'milestones',
+      deliverables:'deliverables', assumptions:'assumptions', exclusions:'exclusions', title:'title',
+      validity:'validity', delivery:'delivery', 'payment terms':'payment', notes:'notes'};
+    const changes = {};
+    let recognized = 0;
+    for (const line of entries) {
+      const parts = line.match(/^([^:]+):\s*(.+)$/);
+      if (!parts || !Object.hasOwn(labels, parts[1].toLowerCase())) break;
+      const key = labels[parts[1].toLowerCase()];
+      if (key in changes) break;
+      changes[key] = /^remove$/i.test(parts[2]) ? '' : ['milestones','clientQuestions'].includes(key)
+        ? parts[2].replace(/\s*;\s*/g, '\n') : parts[2];
+      recognized++;
+    }
+    if (recognized && recognized === entries.length) {
+      const next = applyPatch(JSON.parse(row.data), changes);
+      const summary = paymentPlan(next).map(part => part.label + ' · ' + part.percent + '% · ' +
+        next.currency + ' ' + (part.value / 100).toLocaleString('en-IN')).join('\n');
+      const reply = 'Updated ' + Object.keys(changes).map(key => fields[key]).join(', ') + '.' + (changes.milestones ? '\n' + summary : '');
+      saveQuote(row, next, [...JSON.parse(row.messages), {role:'user', text:message}, {role:'assistant',text:reply}], revision);
+      return res.json(viewQuote(quoteFor(req)));
+    }
     const published = rates.published();
     const lookup = workbookRequest(message, published);
     const explicitWorkbook = /\bfrom\s+(?:the\s+)?(?:rate\s+)?workbook\b/i.test(message) ||
@@ -514,10 +555,15 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     validate(row.status === 'Approved', 'The quotation has not been approved.', 409);
     const allowed = req.user.role === 'admin' || get("SELECT 1 FROM access WHERE quote_id = ? AND user_id = ? AND kind = 'pdf' AND status = 'Approved' AND expires > ?",
       row.id, req.user.id, Date.now());
-    activity(req.user, row.id, allowed ? 'Quotation PDF downloaded' : 'Quotation PDF download denied', '', !allowed);
+    activity(req.user, row.id, allowed ? 'Quotation PDF downloaded' : 'Quotation PDF download denied',
+      req.query.document === 'questions' ? 'Client questions' : 'Quotation', !allowed);
     validate(allowed, 'An active PDF permission is required for this quotation.', 403);
-    const doc = makePdf(viewQuote(row), env);
-    res.type('pdf').attachment(row.number + '.pdf');
+    const questionsOnly = req.query.document === 'questions';
+    const quote = viewQuote(row);
+    validate(!questionsOnly || quote.data.clientQuestions, 'Add client questions first.');
+    const doc = makePdf(quote, env, questionsOnly);
+    const name = (quote.data.title || quote.data.client || row.number).replace(/[^a-zA-Z0-9 .()-]/g, ' ').trim() || row.number;
+    res.type('pdf').attachment(name + (questionsOnly ? ' Client Questions.pdf' : ' Quotation.pdf'));
     doc.pipe(res);
     doc.end();
   });

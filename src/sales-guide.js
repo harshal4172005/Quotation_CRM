@@ -76,6 +76,9 @@ export async function guidedQuote(message, knowledge, current, env = process.env
       answers.contactName = answer;
     }
   }
+  if (current.milestones && !current.payment && asked !== 'terms') {
+    answers.terms = 'Payment schedule supplied';
+  }
   const result = await quoteMaster(message, knowledge, prepared, env, history);
   if (!result) return null;
   const data = result.data;
@@ -88,7 +91,7 @@ export async function guidedQuote(message, knowledge, current, env = process.env
   if (data.client) answers.client = data.client;
   if (data.knowledge?.country) answers.country = data.knowledge.country;
   factsFromBrief(message, answers);
-  if (data.delivery) answers.timeline = data.delivery;
+  if (data.delivery || data.firstLook) answers.timeline = data.delivery || data.firstLook;
   if (asked === 'users' && !answer.includes('?')) {
     const city = message.match(/\b(?:for|in)\s+([a-z]+)\s*,?\s+india\b/i)?.[1];
     if (city) answers.city = city[0].toUpperCase() + city.slice(1);
@@ -105,14 +108,14 @@ export async function guidedQuote(message, knowledge, current, env = process.env
     'timeline', 'budget', 'contact', 'terms'];
   const next = order.find(key => !(key === 'users' && answers.requirements) && !answers[key] && !(key === 'client' && data.client) &&
     !(key === 'country' && data.knowledge?.country));
-  const fallback = next === 'terms' && data.payment && data.validity ? '' : next;
+  const fallback = next === 'terms' && (data.payment || data.milestones) ? '' : next;
   const suggestion = result.guidance;
   const field = suggestion?.field;
   const followup = field === 'scope' && !skipped(answer) && suggestion.question !== saved?.question &&
     !history.some(turn => turn.role === 'assistant' && turn.text.includes(suggestion.question));
   const useModel = followup || (field && order.includes(field) && !answers[field] &&
     !(field === 'client' && data.client) && !(field === 'country' && data.knowledge?.country) &&
-    !(field === 'terms' && data.payment && data.validity) && !(field === 'users' && answers.requirements));
+    !(field === 'terms' && (data.payment || data.milestones)) && !(field === 'users' && answers.requirements));
   const remaining = useModel ? field : fallback;
   const question = useModel && field !== 'terms' ? suggestion.question : questions[remaining];
   const questionSource = useModel && field !== 'terms' ? result.model : 'checklist';

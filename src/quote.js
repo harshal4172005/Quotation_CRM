@@ -1,4 +1,12 @@
 export const fields = {
+  objective: 'project goal',
+  firstLook: 'first look',
+  team: 'project team',
+  technology: 'proposed technology',
+  support: 'after-launch support',
+  runningCosts: 'third-party charges',
+  milestones: 'payment milestones',
+  clientQuestions: 'client questions',
   client: 'client name',
   address: 'client address',
   gst: 'GST rate',
@@ -48,7 +56,7 @@ export function applyPatch(current, patch) {
     if (!(key in patch)) continue;
     result[key] = key === 'gst'
       ? patch.gst == null ? null : number(patch.gst, 100, 2)
-      : text(patch[key], ['notes', 'deliverables', 'assumptions', 'exclusions'].includes(key) ? 1200 : key === 'title' ? 100 : 240);
+      : text(patch[key], ['objective','team','technology','support','runningCosts','milestones','clientQuestions','notes','deliverables','assumptions','exclusions'].includes(key) ? 1200 : key === 'title' ? 100 : 240);
   }
   if ('items' in patch) {
     if (!Array.isArray(patch.items) || patch.items.length > 100) throw new Error('A quotation supports up to 100 line items.');
@@ -62,11 +70,17 @@ export function applyPatch(current, patch) {
       return {description, quantity, rate, ...(scope ? {scope} : {}), ...(item.billing === 'monthly' ? {billing: 'monthly'} : {})};
     });
   }
+  if (result.milestones) {
+    if (result.items.length && result.items.every(item => item.billing === 'monthly')) throw new Error('A payment schedule needs a one-time price.');
+    paymentPlan(result);
+  }
   return result;
 }
 
 export function missing(quote) {
-  const required = ['client', 'delivery', 'validity', 'payment'];
+  const required = ['client'];
+  if (!quote.delivery && !quote.firstLook) required.push('delivery');
+  if (!quote.payment && !quote.milestones) required.push('payment');
   return [...(quote.items.length ? [] : ['line items']), ...required
     .filter(key => quote[key] === '' || quote[key] === null)
     .map(key => key === 'gst' && (quote.currency || 'INR') !== 'INR' ? 'tax rate' : fields[key])];
@@ -114,4 +128,25 @@ export function localExtraction(message, current) {
     patch.items = /^(?:add|append)\b/i.test(message) ? [...current.items, ...parsed] : parsed;
   }
   return patch;
+}
+
+// Compute percentages in hundredths of a percent. Allocate the rounding remainder
+// to the final invoice so that the displayed amounts reconcile to the quote.
+export function paymentPlan(data) {
+  if (!data.milestones) return [];
+  const rows = data.milestones.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+    const match = line.match(/^(.{1,90}?)\s*[:|]\s*(\d{1,3}(?:\.\d{1,2})?)\s*%$/);
+    if (!match || !Number(match[2])) throw new Error('Write each payment on a separate line, for example Advance: 25%.');
+    return {label:match[1].trim(), share:Math.round(Number(match[2]) * 100)};
+  });
+  if (rows.reduce((sum,row) => sum + row.share,0) !== 10000) throw new Error('Payment percentages must add up to 100%.');
+  const amount = BigInt(totals(data).total);
+  let cumulative = 0n, paid = 0n;
+  return rows.map(({label, share}) => {
+    cumulative += BigInt(share);
+    const due = (amount * cumulative + 5000n) / 10000n;
+    const value = Number(due - paid);
+    paid = due;
+    return {label, percent:share / 100, value};
+  });
 }

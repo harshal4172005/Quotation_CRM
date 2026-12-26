@@ -9,7 +9,7 @@ const workbook = {data: null, dirty: false, source: null, sheet: '', preview: nu
 let signIn = null;
 const names = {pdf: 'PDF download', screenshot: 'Screenshot permission', recording: 'Recording permission'};
 const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR', maximumFractionDigits: 2});
-const termLabels = {delivery: 'Delivery', validity: 'Validity', payment: 'Payment', deliverables: 'Deliverables', assumptions: 'Assumptions', exclusions: 'Exclusions', notes: 'Notes'};
+const termLabels = {objective:'Project goal', firstLook:'First look',team:'Project team',technology:'Technology',support:'Support',runningCosts:'Running costs',clientQuestions:'Questions for the client',delivery: 'Delivery', validity: 'Validity', payment: 'Payment', deliverables: 'Deliverables', assumptions: 'Assumptions', exclusions: 'Exclusions', notes: 'Notes'};
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[character]);
 const initials = name => name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const status = value => '<span class="status ' + escape(value.toLowerCase().replaceAll(' ', '-')) + '">' + escape(value) + '</span>';
@@ -202,7 +202,8 @@ function preview(quote) {
     editableByUser ? '<button data-action="edit">Edit details</button><button class="primary" data-action="submit" ' + (quote.missing.length ? 'disabled title="Complete the missing fields"' : '') + '>Request approval</button>' : '',
     isAdmin && quote.status === 'In review' ? '<button data-action="review-changes">Request changes</button><button class="primary" data-action="review-approve">Approve quotation</button>' : '',
     quote.status === 'Approved' ? (isAdmin || pdf?.status === 'Approved' ?
-      '<button class="primary" data-action="pdf">Download PDF</button>' :
+      '<button class="primary" data-action="pdf">Download PDF</button>' +
+      (data.clientQuestions ? '<button data-action="questions-pdf">Client questions PDF</button>' : '') :
       '<button data-request="pdf" ' + (pdf ? 'disabled' : '') + '>' + (pdf ? 'PDF request pending' : 'Request PDF download') + '</button>') : '',
   ].join('');
   return '<section class="panel preview">' + heading + '<div class="panel-body"><div class="controls proposal-tabs"><button data-section="paper" aria-pressed="true">Preview</button><button data-section="terms" aria-pressed="false">Details</button></div><article class="paper" data-watermark="' +
@@ -213,9 +214,10 @@ function preview(quote) {
     quoteMoney.format(totals.subtotal / 100) + '</span></div><div><span>' + (currency === 'INR' ? 'GST ' : 'Tax ') + (data.gst == null ? 'pending' : data.gst + '%') + '</span><span>' +
     quoteMoney.format(totals.tax / 100) + '</span></div>' : '') + '<div class="total"><span>' + (totals.monthly ? 'One-time total' : 'Total') + '</span><span>' + quoteMoney.format(totals.total / 100) +
     '</span></div>' + recurring + '</div></article><dl class="terms">' + Object.entries(termLabels).filter(([key]) =>
-      ['delivery', 'validity', 'payment', 'notes'].includes(key) || data[key]).map(([key, label]) =>
+      (key === 'delivery' && !data.firstLook) || (key === 'payment' && !data.milestones) || data[key]).map(([key, label]) =>
       '<div><dt class="muted">' + label + '</dt><dd>' + escape(data[key] || (key === 'notes' ? '—' : 'Pending')) + '</dd></div>').join('') +
-    '</dl>' + (quote.review ? '<p class="review-note"><strong>Review note</strong> · ' + escape(quote.review) + '</p>' : '') +
+    '</dl>' + (quote.schedule?.length ? '<h3>Payment schedule</h3><dl class="terms">' +
+      quote.schedule.map(row => '<div><dt>' + escape(row.label) + ' · ' + row.percent + '%</dt><dd>' + quoteMoney.format(row.value / 100) + '</dd></div>').join('') + '</dl>' : '') + (quote.review ? '<p class="review-note"><strong>Review note</strong> · ' + escape(quote.review) + '</p>' : '') +
     '<div class="controls">' + actions + '</div><div class="policy"><h3>Access policy</h3><p>Employee PDF downloads require document-specific approval.</p>' +
     '<p>Capture requests record authorization. Device capture is controlled outside the browser.</p><div class="controls">' +
     (quote.owner === state.user.id && !isAdmin ? ['screenshot', 'recording'].map(kind => {
@@ -624,13 +626,13 @@ function itemRow(item = {}) {
 
 function edit() {
   const quote = state.quote;
-  const fields = [['client','Client'], ['address','Address'], ['delivery','Delivery'], ['validity','Validity'], ['payment','Payment'], ['title','Proposal title']];
-  const extended = [['deliverables','Deliverables'], ['assumptions','Assumptions'], ['exclusions','Exclusions'], ['notes','Notes']];
-  const form = modal('Edit quotation', '<div class="editor-grid">' + fields.map(([key, title]) =>
+  const fields = [['client','Client'], ['address','Address'], ['delivery','Delivery (or use First look)'], ['validity','Validity (optional)'], ['firstLook','First look (optional)'], ['payment','Payment (or use schedule)'], ['title','Proposal title']];
+  const extended = [['objective','Project goal'],['deliverables','What we will deliver'],['team','Team and quality checks'],['technology','Proposed technology'],['assumptions','What the client provides'],['exclusions','What is outside the price'],['runningCosts','Costs paid separately'],['support','Support after launch'],['milestones','Payment schedule · one per line, e.g. Start: 40% and Handover: 60% on separate lines'],['clientQuestions','Client questions · one per line, separate PDF'],['notes','Notes']];
+  const form = modal('Edit proposal', '<div class="editor-grid">' + fields.map(([key, title]) =>
     '<label>' + title + '<input name="' + key + '" value="' + escape(quote.data[key]) + '" maxlength="' + (key === 'title' ? '100' : '240') + '"></label>').join('') +
     '</div>' +
-    '<details><summary>Proposal details</summary><div class="stack">' + extended.map(([key, label]) => '<label>' + label + '<textarea maxlength="1200" name="' + key + '">' +
-      escape(quote.data[key]) + '</textarea></label>').join('') + '</div></details><h3>Line items</h3>' +
+    '<details open><summary>Proposal details</summary><button type="button" data-action="write-proposal">Draft from conversation</button><p class="muted small">Adds missing details for you to review. Prices and existing text stay as entered.</p><div class="stack">' + extended.map(([key, label]) => '<label>' + label + '<textarea maxlength="1200" name="' + key + '">' +
+      escape(quote.data[key]) + '</textarea></label>' + (key === 'milestones' ? '<button type="button" data-action="sample-schedule">Use four payments · 25%, 25%, 30%, 20%</button>' : '')).join('') + '</div></details><h3>Line items</h3>' +
     '<div class="stack" id="editor-items">' + quote.data.items.map(itemRow).join('') + '</div><div><button type="button" data-action="add-item">＋ Add item</button></div>', 'Save details');
   form.handleSubmit = async () => {
     const values = Object.fromEntries(new FormData(form));
@@ -878,13 +880,39 @@ async function click(button) {
     form.handleSubmit = values => review('Changes requested', values.note);
     return;
   }
-  if (action === 'pdf') {
-    const result = await fetch('/api/quotes/' + state.quote.id + '/pdf');
+  if (action === 'sample-schedule') {
+    const input = button.closest('form').elements.namedItem('milestones');
+    if (input.value.trim() && !confirm('Replace this payment schedule?')) return;
+    input.value = 'Advance: 25%\nDesign approval: 25%\nDevelopment complete: 30%\nGo-live and handover: 20%';
+    input.rows = 5;
+    input.focus();
+    return;
+  }
+  if (action === 'write-proposal') {
+    const form = button.closest('form');
+    const quote = state.quote;
+    button.disabled = true;
+    button.textContent = 'Writing draft…';
+    try {
+      const draft = await api('/quotes/' + quote.id + '/proposal',{method:'POST',data:{revision:quote.revision}});
+      if (!form.isConnected || state.quote?.id !== quote.id) return;
+      let added = 0;
+      for (const [key,value] of Object.entries(draft)) {
+        const control = form.elements.namedItem(key);
+        if (control && !control.value.trim()) {control.value = value; added++;}
+      }
+      toast(added ? 'Read the suggestions before saving.' : 'No empty fields to fill.');
+    } finally {button.disabled = false;button.textContent = 'Draft from conversation';}
+    return;
+  }
+  if (action === 'pdf' || action === 'questions-pdf') {
+    const result = await fetch('/api/quotes/' + state.quote.id + '/pdf' + (action === 'questions-pdf' ? '?document=questions' : ''));
     if (!result.ok) throw new Error((await result.json()).error);
     const url = URL.createObjectURL(await result.blob());
     const link = document.createElement('a');
     link.href = url;
-    link.download = state.quote.number + '.pdf';
+    link.download = (state.quote.data.title || state.quote.data.client || state.quote.number).replace(/[^a-zA-Z0-9 .()-]/g,' ').trim() +
+      (action === 'questions-pdf' ? ' Client Questions.pdf' : ' Quotation.pdf');
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return;
