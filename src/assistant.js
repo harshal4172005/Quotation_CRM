@@ -29,7 +29,7 @@ const instructions = [
   'When preserving a recurring line, keep its billing field set to monthly. Preserve item scope if present.',
 ].join(' ');
 
-async function complete(system, input, validateReply, env, {primaryOnly = false} = {}) {
+async function complete(system, input, validateReply, env, {primaryOnly = false, primaryTimeout = 4000} = {}) {
   if (env.AI_ORDER === 'local') return null;
   const configured = (env.AI_ORDER || 'nvidia,gemini,xai,groq').split(',').map(name => name.trim());
   const order = [...new Set(['nvidia', ...configured])].filter(name => providers[name] &&
@@ -75,7 +75,7 @@ async function complete(system, input, validateReply, env, {primaryOnly = false}
   const controller = new AbortController();
   if (primaryOnly && order[0] !== 'nvidia') return null;
   if (order[0] === 'nvidia') {
-    const result = await request('nvidia', primaryOnly ? 7500 : 4000, controller.signal);
+    const result = await request('nvidia', primaryOnly ? 7500 : primaryTimeout, controller.signal);
     if (result) return result;
     order.shift();
   }
@@ -177,9 +177,10 @@ export async function proposalNotes(data, history, env = process.env) {
   return complete(system, input, patch => {
     const draft = {};
     for (const key of ['objective','deliverables','assumptions','exclusions','clientQuestions']) {
-      const value = patch[key];
+      const raw = patch[key];
+      const value = Array.isArray(raw) && raw.every(entry => typeof entry === 'string') ? raw.join('\n') : raw;
       if (typeof value === 'string' && value.trim() && value.length <= 1200 && !/https?:|@|[₹$%]|\b(?:INR|USD|GST)\b/i.test(value)) draft[key] = value.trim();
     }
     if (Object.keys(draft).length) return draft;
-  },env);
+  },env,{primaryTimeout:12000});
 }
