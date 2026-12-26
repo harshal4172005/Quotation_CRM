@@ -1,3 +1,4 @@
+import {isConversation, salesConversation} from './conversation.js';
 import express from 'express';
 import {rateLimit} from 'express-rate-limit';
 import {createHmac, randomInt, randomUUID, timingSafeEqual} from 'node:crypto';
@@ -392,6 +393,10 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     const {revision} = req.body;
     validate(row.revision === revision, 'This quotation changed. Reload it and try again.', 409);
     const message = requiredText(req.body.message, 10_000, 'Enter up to 10,000 characters.');
+    const current = JSON.parse(row.data);
+    const base = knowledge.current();
+    const conversation = env.AI_ORDER !== 'local' && env.NVIDIA_API_KEY && env.NVIDIA_MODEL &&
+      isConversation(message,current) && !/\bfrom (?:the )?(?:rate )?workbook\b/i.test(message);
     const entries = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     const labels = {goal:'objective', 'first look':'firstLook', team:'team', technology:'technology', support:'support',
       'running costs':'runningCosts', 'client questions':'clientQuestions', 'payment milestones':'milestones',
@@ -408,7 +413,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
         ? parts[2].replace(/\s*;\s*/g, '\n') : parts[2];
       recognized++;
     }
-    if (recognized && recognized === entries.length) {
+    if (!conversation && recognized && recognized === entries.length) {
       const next = applyPatch(JSON.parse(row.data), changes);
       const summary = paymentPlan(next).map(part => part.label + ' · ' + part.percent + '% · ' +
         next.currency + ' ' + (part.value / 100).toLocaleString('en-IN')).join('\n');
@@ -430,13 +435,11 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
       }
       return res.json(viewQuote(quoteFor(req)));
     }
-    const current = JSON.parse(row.data);
     const leadSignal = /\b(?:contact|email|phone|budget|timeline|requirements|lead|client|company)\b|@/i.test(message);
-    const base = knowledge.current();
-    const answer = workbookAnswer(message, base, current);
+    const answer = conversation ? null : workbookAnswer(message, base, current);
     if (answer) {
       const reply = {role: 'assistant', source: 'knowledge', text: answer.text,
-        references: answer.sources, knowledgeVersion: base.version};
+        references: answer.sources, knowledgeVersion: base?.version};
       saveQuote(row, answer.context ? {...current, knowledge: answer.context} : current,
         [...JSON.parse(row.messages), {role: 'user', text: message}, reply], revision);
       return res.json(viewQuote(quoteFor(req)));
@@ -445,13 +448,15 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
     activeChats++;
     let master;
     try {
-      master = await guidedQuote(message, base, current, env, JSON.parse(row.messages));
+      master = conversation
+        ? await salesConversation(message,base,current,JSON.parse(row.messages),env)
+        : await guidedQuote(message, base, current, env, JSON.parse(row.messages));
     } finally {
       activeChats--;
     }
     if (master) {
       const reply = {role: 'assistant', source: 'quote-master', model: master.model, questionSource: master.questionSource, text: master.text,
-        references: master.sources, knowledgeVersion: base.version};
+        references: master.sources, knowledgeVersion: base?.version};
       saveQuote(row, master.data, [...JSON.parse(row.messages), {role: 'user', text: message}, reply], revision,
         master.data.client && leadSignal ? localDetails(message) : null);
       return res.json(viewQuote(quoteFor(req)));
@@ -468,7 +473,7 @@ export function createApp(env = process.env, mailer = createMailer(env)) {
       const reply = {
         role: 'assistant', source: 'knowledge',
         text: retrieved.text + (followup ? '\n\n' + followup.question : ''),
-        references, knowledgeVersion: base.version,
+        references, knowledgeVersion: base?.version,
       };
       const messages = [...JSON.parse(row.messages), {role: 'user', text: message}, reply];
       const leadPatch = current.client && leadSignal ? localDetails(message) : null;

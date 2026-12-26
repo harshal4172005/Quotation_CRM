@@ -79,7 +79,7 @@ export function applyPatch(current, patch) {
 
 export function missing(quote) {
   const required = ['client'];
-  if (!quote.delivery && !quote.firstLook) required.push('delivery');
+  if (!quote.delivery && !quote.firstLook && !quote.knowledge?.dialogue?.omit?.includes('delivery')) required.push('delivery');
   if (!quote.payment && !quote.milestones) required.push('payment');
   return [...(quote.items.length ? [] : ['line items']), ...required
     .filter(key => quote[key] === '' || quote[key] === null)
